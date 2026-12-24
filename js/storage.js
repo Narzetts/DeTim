@@ -26,9 +26,78 @@
         return value === "male" || value === "female" ? value : "";
     }
 
-    function normalizeMembers(value) {
+    function defaultOptions() {
+        return {
+            avoidRepeatedPairs: false,
+            leaders: false,
+            topics: false,
+            rules: { together: [], separate: [] }
+        };
+    }
+
+    function normalizeOptions(value, members) {
+        const raw = isPlainObject(value) ? value : {};
+        const roster = new Map();
+        (Array.isArray(members) ? members : []).forEach((member) => {
+            const name = normalizeName(typeof member === "string" ? member : member && member.name);
+            if (!name) return;
+            const key = name.toLowerCase();
+            if (!roster.has(key)) roster.set(key, name);
+        });
+
+        const collect = (list) => {
+            const pairs = [];
+            const seen = new Set();
+            if (!Array.isArray(list)) return pairs;
+
+            list.forEach((entry) => {
+                if (!Array.isArray(entry) || entry.length !== 2) return;
+                const a = normalizeName(entry[0]);
+                const b = normalizeName(entry[1]);
+                const keyA = a.toLowerCase();
+                const keyB = b.toLowerCase();
+                if (!keyA || !keyB || keyA === keyB) return;
+                if (!roster.has(keyA) || !roster.has(keyB)) return;
+
+                const ordered = keyA <= keyB;
+                const pair = ordered ? `${keyA}\u0000${keyB}` : `${keyB}\u0000${keyA}`;
+                if (seen.has(pair)) return;
+                seen.add(pair);
+                pairs.push({
+                    pairKey: pair,
+                    value: ordered
+                        ? [roster.get(keyA), roster.get(keyB)]
+                        : [roster.get(keyB), roster.get(keyA)]
+                });
+            });
+
+            return pairs;
+        };
+
+        const together = collect(raw.rules && raw.rules.together);
+        const separate = collect(raw.rules && raw.rules.separate);
+        const togetherKeys = new Set(together.map((entry) => entry.pairKey));
+        const separateKeys = new Set(separate.map((entry) => entry.pairKey));
+
+        return {
+            avoidRepeatedPairs: raw.avoidRepeatedPairs === true,
+            leaders: raw.leaders === true,
+            topics: raw.topics === true,
+            rules: {
+                together: together
+                    .filter((entry) => !separateKeys.has(entry.pairKey))
+                    .map((entry) => entry.value),
+                separate: separate
+                    .filter((entry) => !togetherKeys.has(entry.pairKey))
+                    .map((entry) => entry.value)
+            }
+        };
+    }
+
+    function normalizeMembers(value, options) {
         if (!Array.isArray(value)) return [];
 
+        const keepAbsent = !options || options.keepAbsent !== false;
         const seen = new Set();
         const members = [];
 
@@ -42,10 +111,15 @@
             if (seen.has(key)) return;
 
             seen.add(key);
-            members.push({
+            const absent = entry && typeof entry === "object" && entry.absent === true;
+            if (!keepAbsent && absent) return;
+
+            const member = {
                 name,
                 gender: entry && typeof entry === "object" ? normalizeGender(entry.gender) : ""
-            });
+            };
+            if (keepAbsent && absent) member.absent = true;
+            members.push(member);
         });
 
         return members;
@@ -57,15 +131,23 @@
         return value.reduce((groups, entry, index) => {
             if (!isPlainObject(entry)) return groups;
 
-            const members = normalizeMembers(entry.members);
+            const members = normalizeMembers(entry.members, { keepAbsent: false });
             if (members.length === 0) return groups;
 
             const name = normalizeName(entry.name) || `Kelompok ${index + 1}`;
             const id = typeof entry.id === "string" && entry.id.trim()
                 ? entry.id.trim()
                 : `group-${index + 1}`;
+            const leaderName = normalizeName(entry.leader);
+            const leader = leaderName
+                ? members.find((member) => member.name.toLowerCase() === leaderName.toLowerCase())
+                : null;
+            const topic = normalizeName(entry.topic);
 
-            groups.push({ id, name, members });
+            const group = { id, name, members };
+            if (leader) group.leader = leader.name;
+            if (topic) group.topic = topic;
+            groups.push(group);
             return groups;
         }, []);
     }
@@ -99,7 +181,8 @@
             updatedAt: safeDate(value.updatedAt, createdAt),
             members,
             groupCount,
-            groups
+            groups,
+            options: normalizeOptions(value.options, members)
         };
     }
 
@@ -139,6 +222,7 @@
             groups: [],
             history: [],
             activeSessionId: null,
+            options: defaultOptions(),
             settings: { theme: "light" },
             updatedAt: nowIso()
         };
@@ -161,6 +245,7 @@
         const normalizedHistory = normalizeHistory(raw.history, raw.activeSessionId);
         data.history = normalizedHistory.history;
         data.activeSessionId = normalizedHistory.activeSessionId;
+        data.options = normalizeOptions(raw.options, data.members);
 
         const theme = isPlainObject(raw.settings) ? raw.settings.theme : null;
         data.settings.theme = THEMES.includes(theme) ? theme : "light";
@@ -299,6 +384,77 @@
         }
     }
 
+    function serialize(data) {
+        const validated = validate(data);
+        if (!validated) return null;
+        return `${JSON.stringify(validated, null, 2)}\n`;
+    }
+
+    function parseImport(text) {
+        if (typeof text !== "string") {
+            return { ok: false, error: "Isi file JSON tidak valid." };
+        }
+
+        const source = text.replace(/^\uFEFF/, "").trim();
+        if (!source) {
+            return { ok: false, error: "File JSON kosong." };
+        }
+
+        let parsed;
+        try {
+            parsed = JSON.parse(source);
+        } catch (error) {
+            return { ok: false, error: "File bukan JSON yang valid. Periksa kembali isi file." };
+        }
+
+        if (!isPlainObject(parsed)) {
+            return { ok: false, error: "Struktur data DeTim harus berupa objek JSON." };
+        }
+
+        if (!SUPPORTED_VERSIONS.includes(parsed.version)) {
+            return { ok: false, error: "Versi data tidak didukung. Gunakan file ekspor DeTim versi 1 atau 2." };
+        }
+
+        if (!Array.isArray(parsed.members)) {
+            return { ok: false, error: "Struktur data tidak lengkap: daftar anggota (members) harus berupa array." };
+        }
+
+        if (parsed.groups !== undefined && !Array.isArray(parsed.groups)) {
+            return { ok: false, error: "Struktur data tidak valid: data kelompok harus berupa array." };
+        }
+
+        if (parsed.history !== undefined && !Array.isArray(parsed.history)) {
+            return { ok: false, error: "Struktur data tidak valid: riwayat harus berupa array." };
+        }
+
+        if (parsed.options !== undefined && !isPlainObject(parsed.options)) {
+            return { ok: false, error: "Struktur data tidak valid: opsi lanjutan harus berupa objek." };
+        }
+
+        if (parsed.settings !== undefined && !isPlainObject(parsed.settings)) {
+            return { ok: false, error: "Struktur data tidak valid: pengaturan harus berupa objek." };
+        }
+
+        const data = validate(parsed);
+        if (!data) {
+            return { ok: false, error: "Struktur data DeTim tidak valid." };
+        }
+
+        if (parsed.members.length > 0 && data.members.length === 0) {
+            return { ok: false, error: "Daftar anggota pada file JSON tidak berisi data yang valid." };
+        }
+
+        if (Array.isArray(parsed.groups) && parsed.groups.length > 0 && data.groups.length === 0) {
+            return { ok: false, error: "Data kelompok pada file JSON tidak valid." };
+        }
+
+        if (Array.isArray(parsed.history) && parsed.history.length > 0 && data.history.length === 0) {
+            return { ok: false, error: "Riwayat pada file JSON tidak valid." };
+        }
+
+        return { ok: true, data };
+    }
+
     const app = window.DeTim = window.DeTim || {};
 
     app.storage = {
@@ -312,6 +468,8 @@
         remove,
         validate,
         getStoredTheme,
+        serialize,
+        parseImport,
         createDefault: defaultData
     };
 })();

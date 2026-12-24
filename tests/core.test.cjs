@@ -1,4 +1,6 @@
 const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
 
 const store = new Map();
 global.window = {
@@ -20,8 +22,9 @@ require("../js/storage.js");
 require("../js/grouping.js");
 require("../js/members.js");
 require("../js/history.js");
+require("../js/export.js");
 
-const { storage, grouping, members, history } = window.DeTim;
+const { storage, grouping, members, history, exporter } = window.DeTim;
 
 let passed = 0;
 let failed = 0;
@@ -285,6 +288,80 @@ test("removeMember removes the exact index only", () => {
     assert.deepStrictEqual(members.removeMember(roster, 0), [roster[1]]);
 });
 
+test("absent members stay in the roster but are excluded from attendance", () => {
+    const roster = [
+        { name: "Andi", gender: "male" },
+        { name: "Budi", gender: "female", absent: true },
+        "Citra"
+    ];
+
+    assert.strictEqual(members.isAbsent(roster[0]), false);
+    assert.strictEqual(members.isAbsent(roster[1]), true);
+    assert.strictEqual(members.isAbsent(roster[2]), false);
+    assert.strictEqual(members.isAbsent(null), false);
+    assert.deepStrictEqual(
+        members.attendingMembers(roster).map((member) => members.memberName(member)),
+        ["Andi", "Citra"]
+    );
+    assert.strictEqual(members.attendingCount(roster), 2);
+    assert.strictEqual(members.absentCount(roster), 1);
+    assert.deepStrictEqual(members.attendingMembers(null), []);
+});
+
+test("setAbsent toggles the flag without deleting or mutating members", () => {
+    const roster = [
+        { name: "Andi", gender: "male" },
+        { name: "Budi", gender: "" }
+    ];
+
+    const marked = members.setAbsent(roster, 0, true);
+    assert.deepStrictEqual(marked, [
+        { name: "Andi", gender: "male", absent: true },
+        { name: "Budi", gender: "" }
+    ]);
+    assert.deepStrictEqual(roster[0], { name: "Andi", gender: "male" });
+
+    const cleared = members.setAbsent(marked, 0, false);
+    assert.deepStrictEqual(cleared[0], { name: "Andi", gender: "male" });
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(cleared[0], "absent"), false);
+    assert.strictEqual(members.setAbsent(roster, 9, true), roster);
+    assert.strictEqual(members.setAbsent(null, 0, true), null);
+});
+
+test("copyMember and renameMember preserve the absent flag", () => {
+    const copied = members.copyMember({ name: "Andi", gender: "male", absent: true });
+    assert.deepStrictEqual(copied, { name: "Andi", gender: "male", absent: true });
+    assert.deepStrictEqual(members.copyMember({ name: "Budi", gender: "female" }), {
+        name: "Budi",
+        gender: "female"
+    });
+
+    const renamed = members.renameMember(
+        [{ name: "Andi", gender: "male", absent: true }],
+        0,
+        "Andi Pratama",
+        "male"
+    );
+    assert.deepStrictEqual(renamed.members, [
+        { name: "Andi Pratama", gender: "male", absent: true }
+    ]);
+});
+
+test("attending members can be grouped while absent members stay untouched", () => {
+    const roster = [
+        { name: "Andi", gender: "male", absent: true },
+        ...Array.from({ length: 5 }, (_, index) => ({ name: `Hadir ${index + 1}`, gender: "" }))
+    ];
+    const attending = members.attendingMembers(roster);
+    const groups = grouping.createGroups(attending, 2);
+    const flat = groups.flatMap((group) => group.members.map((member) => member.name));
+
+    assert.strictEqual(flat.length, 5);
+    assert.ok(!flat.includes("Andi"));
+    assert.strictEqual(roster.length, 6);
+    assert.strictEqual(roster[0].absent, true);
+});
+
 console.log("\nhistory");
 
 test("createSession stores the full session shape", () => {
@@ -369,6 +446,25 @@ test("upsert never exceeds the 20 session cap", () => {
 
     assert.strictEqual(sessions.length, 20);
     assert.strictEqual(sessions[0].members[0].name, "Anggota 24");
+});
+
+test("sameRoster distinguishes attendance flags and sessions keep absent members", () => {
+    const roster = [
+        { name: "Andi", gender: "male", absent: true },
+        { name: "Budi", gender: "" },
+        { name: "Citra", gender: "female" }
+    ];
+    const session = history.createSession(
+        roster,
+        2,
+        grouping.createGroups(roster.slice(1), 2)
+    );
+
+    assert.deepStrictEqual(session.members[0], { name: "Andi", gender: "male", absent: true });
+    assert.strictEqual(history.sameRoster(session, roster, 2), true);
+    assert.strictEqual(history.sameRoster(session, roster.map((member) => (
+        member.absent ? { name: member.name, gender: member.gender } : member
+    )), 2), false);
 });
 
 test("find and remove work by session id", () => {
@@ -521,6 +617,45 @@ test("validate migrates version 1 string members and keeps stored genders", () =
     assert.strictEqual(data.settings.theme, "dark");
 });
 
+test("validate keeps absent members on the roster and strips them from groups", () => {
+    const session = history.createSession(
+        [
+            { name: "Andi", gender: "male", absent: true },
+            { name: "Budi", gender: "" }
+        ],
+        1,
+        grouping.createGroups([{ name: "Budi", gender: "" }], 1)
+    );
+    const data = storage.validate({
+        version: 2,
+        members: [
+            { name: "Andi", gender: "male", absent: true },
+            { name: "Budi", gender: "" },
+            { name: "Citra", absent: "yes" }
+        ],
+        groupCount: 1,
+        groups: [
+            {
+                id: "g1",
+                name: "Satu",
+                members: [{ name: "Andi", absent: true }, { name: "Budi" }]
+            }
+        ],
+        history: [session],
+        activeSessionId: session.id,
+        settings: { theme: "light" }
+    });
+
+    assert.deepStrictEqual(data.members, [
+        { name: "Andi", gender: "male", absent: true },
+        { name: "Budi", gender: "" },
+        { name: "Citra", gender: "" }
+    ]);
+    assert.deepStrictEqual(data.groups[0].members, [{ name: "Budi", gender: "" }]);
+    assert.deepStrictEqual(data.history[0].members[0], { name: "Andi", gender: "male", absent: true });
+    assert.deepStrictEqual(data.history[0].groups[0].members, [{ name: "Budi", gender: "" }]);
+});
+
 test("validate drops an active id that is not in history", () => {
     const session = validSession("Andi");
     const data = storage.validate({
@@ -562,6 +697,734 @@ test("unavailable storage is reported and reads fall back to defaults", () => {
 
     assert.strictEqual(result.status, "unavailable");
     assert.strictEqual(result.data.members.length, 0);
+});
+
+console.log("\ntahap 2: opsi lanjutan");
+
+test("defaultOptions and normalizeOptions sanitize rules against the roster", () => {
+    const roster = [
+        { name: "Andi", gender: "male" },
+        { name: "Budi", gender: "" },
+        { name: "Citra", gender: "female" }
+    ];
+
+    assert.deepStrictEqual(grouping.defaultOptions(), {
+        avoidRepeatedPairs: false,
+        leaders: false,
+        topics: false,
+        rules: { together: [], separate: [] }
+    });
+
+    assert.deepStrictEqual(grouping.normalizeOptions({
+        avoidRepeatedPairs: 1,
+        leaders: "yes",
+        topics: 1,
+        rules: {
+            together: [
+                ["andi", "BUDI"],
+                ["Andi", "Budi"],
+                ["Andi", "Andi"],
+                ["Andi", "Tidak Ada"],
+                ["Andi"]
+            ],
+            separate: [["Budi", "Citra"]]
+        }
+    }, roster), {
+        avoidRepeatedPairs: false,
+        leaders: false,
+        topics: false,
+        rules: {
+            together: [["Andi", "Budi"]],
+            separate: [["Budi", "Citra"]]
+        }
+    });
+
+    assert.deepStrictEqual(grouping.normalizeOptions({
+        topics: true,
+        rules: {
+            together: [["Budi", "Andi"]],
+            separate: [["andi", "budi"], ["Andi", "Citra"]]
+        }
+    }, roster), {
+        avoidRepeatedPairs: false,
+        leaders: false,
+        topics: true,
+        rules: {
+            together: [],
+            separate: [["Andi", "Citra"]]
+        }
+    });
+});
+
+test("addRule validates, deduplicates, and rejects direct or transitive conflicts", () => {
+    const roster = [
+        { name: "Andi", gender: "" },
+        { name: "Budi", gender: "" },
+        { name: "Citra", gender: "" }
+    ];
+    const empty = { together: [], separate: [] };
+
+    const together = grouping.addRule(empty, "together", "Andi", "Budi", roster);
+    assert.strictEqual(together.ok, true);
+    assert.deepStrictEqual(together.rules, { together: [["Andi", "Budi"]], separate: [] });
+    assert.deepStrictEqual(empty, { together: [], separate: [] });
+
+    assert.match(grouping.addRule(together.rules, "together", "Budi", "Andi", roster).message, /sudah ada/);
+    assert.match(grouping.addRule(together.rules, "separate", "Budi", "Andi", roster).message, /bentrok/);
+    assert.strictEqual(grouping.addRule(together.rules, "together", "Andi", "Citra", roster).ok, true);
+
+    const chained = grouping.addRule(together.rules, "together", "Andi", "Citra", roster);
+    assert.strictEqual(chained.ok, true);
+    const conflict = grouping.addRule(chained.rules, "separate", "Budi", "Citra", roster);
+    assert.strictEqual(conflict.ok, false);
+    assert.match(conflict.message, /Aturan bentrok: Budi dan Citra/);
+
+    assert.match(grouping.addRule(empty, "other", "Andi", "Budi", roster).message, /Jenis aturan/);
+    assert.match(grouping.addRule(empty, "together", "", "Budi", roster).message, /dua anggota/);
+    assert.match(grouping.addRule(empty, "together", "Andi", "andi", roster).message, /berbeda/);
+    assert.match(grouping.addRule(empty, "together", "Andi", "Tidak Ada", roster).message, /tidak ditemukan/);
+
+    const separate = grouping.addRule(empty, "separate", "Citra", "Andi", roster);
+    assert.strictEqual(separate.ok, true);
+    assert.deepStrictEqual(separate.rules.separate, [["Andi", "Citra"]]);
+});
+
+test("removeRule and reconcileRules edit rules without mutating the source", () => {
+    const rules = {
+        together: [["Andi", "Budi"], ["Citra", "Dewi"]],
+        separate: [["Budi", "Citra"]]
+    };
+    const removed = grouping.removeRule(rules, "together", 0);
+    assert.deepStrictEqual(removed, {
+        together: [["Citra", "Dewi"]],
+        separate: [["Budi", "Citra"]]
+    });
+    assert.strictEqual(rules.together.length, 2);
+
+    assert.deepStrictEqual(grouping.removeRule(rules, "separate", 5), rules);
+    assert.deepStrictEqual(grouping.removeRule(rules, "unknown", 0), rules);
+
+    const roster = [
+        { name: "Andi Pratama", gender: "" },
+        { name: "Budi", gender: "" },
+        { name: "Citra", gender: "" }
+    ];
+    assert.deepStrictEqual(grouping.reconcileRules(rules, roster, { andi: "Andi Pratama" }), {
+        together: [["Andi Pratama", "Budi"]],
+        separate: [["Budi", "Citra"]]
+    });
+    assert.deepStrictEqual(grouping.reconcileRules(rules, roster, {}), {
+        together: [],
+        separate: [["Budi", "Citra"]]
+    });
+});
+
+test("createGroups honors together and separate rules while balancing sizes", () => {
+    const roster = [
+        { name: "Andi", gender: "male" },
+        { name: "Budi", gender: "male" },
+        { name: "Citra", gender: "female" },
+        { name: "Dewi", gender: "female" },
+        { name: "Eka", gender: "" },
+        { name: "Fajar", gender: "" },
+        { name: "Gita", gender: "female" }
+    ];
+    const rules = {
+        together: [["Andi", "Budi"]],
+        separate: [["Andi", "Citra"], ["Budi", "Dewi"]]
+    };
+
+    for (let run = 0; run < 30; run += 1) {
+        const groups = grouping.createGroups(roster, 3, { rules });
+        assert.deepStrictEqual(groups.map((group) => group.members.length).sort(), [2, 2, 3]);
+
+        const groupOf = (name) => groups.findIndex((group) => (
+            group.members.some((member) => members.memberName(member) === name)
+        ));
+        assert.strictEqual(groupOf("Andi"), groupOf("Budi"));
+        assert.notStrictEqual(groupOf("Andi"), groupOf("Citra"));
+        assert.notStrictEqual(groupOf("Budi"), groupOf("Dewi"));
+        assert.strictEqual(grouping.evaluateRules(groups, roster, rules).ok, true);
+        assert.strictEqual(groups.flatMap((group) => group.members).length, 7);
+    }
+});
+
+test("evaluateRules reports together and separate violations", () => {
+    const roster = [{ name: "Andi" }, { name: "Budi" }, { name: "Citra" }];
+    const groups = [
+        { id: "g1", name: "Satu", members: [{ name: "Andi" }, { name: "Budi" }] },
+        { id: "g2", name: "Dua", members: [{ name: "Citra" }] }
+    ];
+    const rules = {
+        together: [["Andi", "Citra"]],
+        separate: [["Andi", "Budi"], ["Andi", "Tidak Ada"]]
+    };
+    const result = grouping.evaluateRules(groups, roster, rules);
+    assert.strictEqual(result.ok, false);
+    assert.deepStrictEqual(result.violations, [
+        { type: "together", a: "Andi", b: "Citra" },
+        { type: "separate", a: "Andi", b: "Budi" }
+    ]);
+});
+
+test("createGroups reports clear errors for impossible rule combinations", () => {
+    const roster = ["Andi", "Budi", "Citra"].map((name) => ({ name, gender: "" }));
+
+    assert.throws(() => grouping.createGroups(roster, 2, {
+        rules: { together: [["Andi", "Budi"]], separate: [["Andi", "Budi"]] }
+    }), /Aturan bentrok/);
+
+    assert.throws(() => grouping.createGroups(roster, 2, {
+        rules: { together: [["Andi", "Budi"], ["Budi", "Citra"]], separate: [] }
+    }), /melebihi kapasitas/);
+
+    assert.throws(() => grouping.createGroups(roster, 2, {
+        rules: {
+            together: [],
+            separate: [["Andi", "Budi"], ["Andi", "Citra"], ["Budi", "Citra"]]
+        }
+    }), /Aturan "jangan sekelompok" tidak dapat dipenuhi/);
+
+    const eight = Array.from({ length: 8 }, (_, index) => `Anggota ${index + 1}`);
+    assert.throws(() => grouping.createGroups(eight, 3, {
+        rules: {
+            together: [
+                ["Anggota 1", "Anggota 2"],
+                ["Anggota 3", "Anggota 4"],
+                ["Anggota 5", "Anggota 6"],
+                ["Anggota 7", "Anggota 8"]
+            ],
+            separate: []
+        }
+    }), /Aturan "harus bersama" tidak dapat dipenuhi/);
+});
+
+test("generatePairCounts and computeGroupingStats count saved pairs", () => {
+    const history = [
+        {
+            groups: [
+                { members: [{ name: "Andi" }, { name: "Budi" }, { name: "Citra" }] },
+                { members: ["Dewi", "Eka"] }
+            ]
+        },
+        {
+            groups: [
+                { members: ["andi", "Budi"] },
+                { members: [{ name: "Citra" }] }
+            ]
+        }
+    ];
+    const keys = new Set(["andi", "budi", "citra", "dewi", "eka", "fajar"]);
+    const counts = grouping.generatePairCounts(history, keys);
+
+    assert.strictEqual(counts.get("andi\u0000budi"), 2);
+    assert.strictEqual(counts.get("andi\u0000citra"), 1);
+    assert.strictEqual(counts.get("dewi\u0000eka"), 1);
+    assert.strictEqual(counts.has("dewi\u0000fajar"), false);
+
+    const groups = [
+        { id: "g1", name: "Satu", members: [{ name: "Andi" }, { name: "Budi" }] },
+        { id: "g2", name: "Dua", members: ["Citra", "Dewi"] }
+    ];
+    assert.deepStrictEqual(grouping.computeGroupingStats(groups, counts, true), {
+        avoidPairs: true,
+        totalPairs: 2,
+        repeatedPairs: 1,
+        repeatOccurrences: 2
+    });
+});
+
+test("avoidRepeatedPairs finds fresh pairs when possible and minimizes repeats otherwise", () => {
+    const roster = ["Andi", "Budi", "Citra", "Dewi", "Eka", "Fajar"];
+    const keys = new Set(roster.map((name) => name.toLowerCase()));
+    const history = [{
+        groups: [
+            { members: ["Andi", "Budi", "Citra"] },
+            { members: ["Dewi", "Eka", "Fajar"] }
+        ]
+    }];
+    const counts = grouping.generatePairCounts(history, keys);
+
+    for (let run = 0; run < 30; run += 1) {
+        const groups = grouping.createGroups(roster, 3, { avoidRepeatedPairs: true, pairCounts: counts });
+        const stats = grouping.computeGroupingStats(groups, counts, true);
+        assert.strictEqual(stats.totalPairs, 3);
+        assert.strictEqual(stats.repeatedPairs, 0);
+    }
+
+    for (let run = 0; run < 15; run += 1) {
+        const groups = grouping.createGroups(roster, 2, { avoidRepeatedPairs: true, pairCounts: counts });
+        const stats = grouping.computeGroupingStats(groups, counts, true);
+        assert.strictEqual(stats.repeatedPairs, 2);
+    }
+
+    const withoutPairHistory = grouping.createGroups(roster, 2, {
+        avoidRepeatedPairs: true,
+        pairCounts: new Map()
+    });
+    assert.deepStrictEqual(withoutPairHistory.map((group) => group.members.length).sort(), [3, 3]);
+});
+
+test("assignLeaders picks a random member per group and createGroups adds labels on request", () => {
+    const groups = [
+        { id: "g1", name: "Satu", members: [{ name: "Andi" }, { name: "Budi" }, { name: "Citra" }] },
+        { id: "g2", name: "Dua", members: ["Dewi"] }
+    ];
+    const seen = new Set();
+
+    for (let run = 0; run < 80; run += 1) {
+        const assigned = grouping.assignLeaders(groups);
+        assert.ok(["Andi", "Budi", "Citra"].includes(assigned[0].leader));
+        assert.strictEqual(assigned[1].leader, "Dewi");
+        assert.strictEqual(assigned[0].members, groups[0].members);
+        assert.strictEqual(groups[0].leader, undefined);
+        seen.add(assigned[0].leader);
+    }
+    assert.deepStrictEqual([...seen].sort(), ["Andi", "Budi", "Citra"]);
+
+    const withLeaders = grouping.createGroups(["Andi", "Budi", "Citra", "Dewi"], 2, { leaders: true });
+    withLeaders.forEach((group) => {
+        assert.ok(group.members.includes(group.leader));
+    });
+
+    const withoutLeaders = grouping.createGroups(["Andi", "Budi", "Citra", "Dewi"], 2);
+    withoutLeaders.forEach((group) => {
+        assert.strictEqual(Object.prototype.hasOwnProperty.call(group, "leader"), false);
+    });
+});
+
+test("history sessions clone options and group leaders and upsert keeps them", () => {
+    const options = {
+        avoidRepeatedPairs: true,
+        leaders: true,
+        rules: { together: [["Andi", "Budi"]], separate: [] }
+    };
+    const groups = grouping.createGroups(["Andi", "Budi", "Citra"], 2, {
+        rules: options.rules,
+        leaders: true
+    });
+    const session = history.createSession(
+        ["Andi", "Budi", "Citra"],
+        2,
+        groups,
+        new Date("2026-11-17T10:30:00+07:00"),
+        options
+    );
+    const snapshot = JSON.parse(JSON.stringify(session));
+
+    options.avoidRepeatedPairs = false;
+    options.rules.together[0][0] = "Berubah";
+    groups[0].leader = "Berubah";
+    assert.deepStrictEqual(session, snapshot);
+
+    const freshGroups = grouping.createGroups(["Andi", "Budi", "Citra"], 2, {
+        rules: options.rules,
+        leaders: true
+    });
+    const kept = history.upsert([session], session.id, {
+        members: ["Andi", "Budi", "Citra"],
+        groupCount: 2,
+        groups: freshGroups
+    });
+    assert.strictEqual(kept.updated, true);
+    assert.deepStrictEqual(kept.session.options, session.options);
+    assert.deepStrictEqual(kept.session.groups, freshGroups.map((group) => ({
+        ...group,
+        members: group.members.map((member) => members.copyMember(member))
+    })));
+
+    const updated = history.upsert([session], session.id, {
+        members: ["Andi", "Budi", "Citra"],
+        groupCount: 2,
+        groups: freshGroups,
+        options: { ...session.options, avoidRepeatedPairs: false }
+    });
+    assert.strictEqual(updated.session.options.avoidRepeatedPairs, false);
+
+    const legacy = history.createSession(["Andi", "Budi"], 1, grouping.createGroups(["Andi", "Budi"], 1));
+    assert.deepStrictEqual(legacy.options, grouping.defaultOptions());
+});
+
+test("storage validates options and group leaders while staying backward compatible", () => {
+    const legacy = storage.validate({
+        version: 1,
+        members: ["Andi", "Budi"],
+        groupCount: 1,
+        groups: [{ id: "g1", name: "Satu", members: ["Andi", "Budi"] }]
+    });
+    assert.deepStrictEqual(legacy.options, grouping.defaultOptions());
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(legacy.groups[0], "leader"), false);
+
+    const conflict = storage.validate({
+        version: 2,
+        members: ["Andi", "Budi"],
+        options: {
+            rules: { together: [["Andi", "Budi"]], separate: [["Budi", "Andi"]] }
+        }
+    });
+    assert.deepStrictEqual(conflict.options.rules, { together: [], separate: [] });
+
+    const options = {
+        avoidRepeatedPairs: true,
+        leaders: true,
+        rules: { together: [["Andi", "Budi"]], separate: [] }
+    };
+    const sessionGroups = grouping.createGroups(["Andi", "Budi", "Citra"], 2, {
+        rules: options.rules,
+        leaders: true
+    });
+    const session = history.createSession(["Andi", "Budi", "Citra"], 2, sessionGroups, undefined, options);
+
+    const data = storage.validate({
+        version: 2,
+        members: [
+            { name: "Andi", gender: "male" },
+            { name: "Budi", gender: "male" },
+            { name: "Citra", gender: "female" },
+            { name: "Dewi", gender: "female" }
+        ],
+        groupCount: 2,
+        groups: [
+            { id: "g1", name: "Satu", leader: " budi ", members: [{ name: "Andi" }, { name: "Budi" }] },
+            { id: "g2", name: "Dua", leader: "Tidak Ada", members: [{ name: "Citra" }, { name: "Dewi" }] }
+        ],
+        history: [session],
+        activeSessionId: session.id,
+        options: {
+            avoidRepeatedPairs: true,
+            leaders: true,
+            rules: {
+                together: [["andi", "BUDI"], ["Andi", "Budi"], ["Andi", "Tidak Ada"], ["Andi", "Andi"]],
+                separate: [["Budi", "Citra"], ["Citra", "Tidak Ada"]]
+            }
+        },
+        settings: { theme: "dark" }
+    });
+
+    assert.deepStrictEqual(data.options, {
+        avoidRepeatedPairs: true,
+        leaders: true,
+        topics: false,
+        rules: {
+            together: [["Andi", "Budi"]],
+            separate: [["Budi", "Citra"]]
+        }
+    });
+    assert.deepStrictEqual(data.groups[0], {
+        id: "g1",
+        name: "Satu",
+        leader: "Budi",
+        members: [{ name: "Andi", gender: "" }, { name: "Budi", gender: "" }]
+    });
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(data.groups[1], "leader"), false);
+    assert.deepStrictEqual(data.history[0].options, session.options);
+    assert.strictEqual(data.history[0].groups[0].leader, session.groups[0].leader);
+    assert.deepStrictEqual(storage.validate(data).options, data.options);
+});
+
+test("exported text includes group leaders and absence notes", () => {
+    const groups = [
+        {
+            id: "g1",
+            name: "Tim Satu",
+            leader: "Andi",
+            members: [{ name: "Andi", gender: "male" }, { name: "Budi", gender: "" }]
+        },
+        { id: "g2", name: "Tim Dua", members: ["Citra"] }
+    ];
+    const meta = {
+        sessionName: "Sesi Uji",
+        createdAt: "2026-11-17T03:30:00.000Z",
+        memberCount: 3,
+        groupCount: 2,
+        absentCount: 1,
+        stale: false
+    };
+    const text = exporter.formatAll(groups, meta);
+
+    assert.match(text, /3 anggota, 2 kelompok, 1 anggota tidak hadir/);
+    assert.match(text, /1\. Tim Satu \(2 anggota\)\nKetua: Andi\n1\. Andi \(Laki-laki\)\n2\. Budi/);
+    assert.match(text, /2\. Tim Dua \(1 anggota\)\n1\. Citra/);
+    assert.ok(!/2\. Tim Dua \(1 anggota\)\nKetua:/.test(text));
+
+    assert.strictEqual(
+        exporter.formatGroup(groups[0]),
+        "Tim Satu (2 anggota)\nKetua: Andi\n1. Andi (Laki-laki)\n2. Budi\n"
+    );
+    assert.strictEqual(exporter.formatGroup(groups[1]), "Tim Dua (1 anggota)\n1. Citra\n");
+});
+
+console.log("\ntahap 3: topik, cadangan JSON, dan PWA");
+
+test("assignTopics assigns unique random topics and createGroups adds them on request", () => {
+    assert.ok(grouping.TASK_TOPICS.length >= 12);
+    assert.strictEqual(new Set(grouping.TASK_TOPICS).size, grouping.TASK_TOPICS.length);
+
+    const groups = Array.from({ length: 8 }, (_, index) => ({
+        id: `g${index + 1}`,
+        name: `Kelompok ${index + 1}`,
+        members: [{ name: `Anggota ${index + 1}` }]
+    }));
+    const assigned = grouping.assignTopics(groups);
+
+    assert.strictEqual(assigned.length, groups.length);
+    assert.strictEqual(new Set(assigned.map((group) => group.topic)).size, groups.length);
+    assigned.forEach((group, index) => {
+        assert.ok(grouping.TASK_TOPICS.includes(group.topic));
+        assert.strictEqual(group.members, groups[index].members);
+        assert.strictEqual(groups[index].topic, undefined);
+    });
+
+    const manyGroups = Array.from({ length: grouping.TASK_TOPICS.length + 5 }, (_, index) => ({
+        id: `m${index + 1}`,
+        name: `Tim ${index + 1}`,
+        members: [{ name: `Orang ${index + 1}` }]
+    }));
+    const manyAssigned = grouping.assignTopics(manyGroups);
+    manyAssigned.forEach((group) => assert.ok(grouping.TASK_TOPICS.includes(group.topic)));
+    for (let index = 1; index < manyAssigned.length; index += 1) {
+        assert.notStrictEqual(manyAssigned[index].topic, manyAssigned[index - 1].topic);
+    }
+
+    const withTopics = grouping.createGroups(["Andi", "Budi", "Citra", "Dewi", "Eka"], 2, { topics: true });
+    withTopics.forEach((group) => assert.ok(grouping.TASK_TOPICS.includes(group.topic)));
+    assert.notStrictEqual(withTopics[0].topic, withTopics[1].topic);
+    assert.ok(withTopics[0].leader === undefined);
+
+    const withoutTopics = grouping.createGroups(["Andi", "Budi"], 2);
+    withoutTopics.forEach((group) => {
+        assert.strictEqual(Object.prototype.hasOwnProperty.call(group, "topic"), false);
+    });
+});
+
+test("storage, history, and exports keep topics backward compatible", () => {
+    const sessionOptions = {
+        avoidRepeatedPairs: false,
+        leaders: true,
+        topics: true,
+        rules: { together: [], separate: [] }
+    };
+    const data = storage.validate({
+        version: 2,
+        members: ["Andi", "Budi", "Citra"],
+        groupCount: 2,
+        groups: [
+            { id: "g1", name: "Satu", leader: "andi", topic: "  Literasi   keuangan ", members: ["Andi", "Budi"] },
+            { id: "g2", name: "Dua", topic: 42, members: ["Citra"] }
+        ],
+        history: [{
+            id: "s1",
+            name: "Sesi Topik",
+            createdAt: "2026-11-17T03:30:00.000Z",
+            members: ["Andi", "Budi", "Citra"],
+            groupCount: 2,
+            groups: [
+                { id: "g1", name: "Satu", leader: "Andi", topic: "Energi terbarukan", members: ["Andi", "Budi"] },
+                { id: "g2", name: "Dua", topic: "Kolaborasi dalam tim", members: ["Citra"] }
+            ],
+            options: sessionOptions
+        }],
+        activeSessionId: "s1",
+        options: sessionOptions,
+        settings: { theme: "dark" }
+    });
+
+    assert.strictEqual(data.groups[0].topic, "Literasi keuangan");
+    assert.strictEqual(data.groups[0].leader, "Andi");
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(data.groups[1], "topic"), false);
+    assert.strictEqual(data.history[0].groups[0].topic, "Energi terbarukan");
+    assert.strictEqual(data.history[0].groups[1].topic, "Kolaborasi dalam tim");
+    assert.strictEqual(data.history[0].options.topics, true);
+    assert.strictEqual(data.options.topics, true);
+
+    const legacy = storage.validate({
+        version: 2,
+        members: ["Andi", "Budi"],
+        groupCount: 1,
+        groups: [{ id: "g1", name: "Satu", members: ["Andi", "Budi"] }]
+    });
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(legacy.groups[0], "topic"), false);
+    assert.strictEqual(legacy.options.topics, false);
+
+    const session = history.createSession(
+        ["Andi", "Budi"],
+        1,
+        [{ id: "g1", name: "Satu", leader: "Andi", topic: "Gaya hidup sehat", members: ["Andi", "Budi"] }],
+        new Date("2026-11-17T10:30:00+07:00"),
+        sessionOptions
+    );
+    assert.strictEqual(session.groups[0].topic, "Gaya hidup sehat");
+    assert.strictEqual(session.options.topics, true);
+    sessionOptions.topics = false;
+    assert.strictEqual(session.options.topics, true);
+
+    const groups = [
+        {
+            id: "g1",
+            name: "Tim Satu",
+            leader: "Andi",
+            topic: "Teknologi ramah lingkungan",
+            members: [{ name: "Andi", gender: "male" }, { name: "Budi", gender: "" }]
+        },
+        { id: "g2", name: "Tim Dua", members: ["Citra"] }
+    ];
+    const text = exporter.formatAll(groups, {
+        sessionName: "Sesi Uji",
+        createdAt: "2026-11-17T03:30:00.000Z",
+        memberCount: 3,
+        groupCount: 2,
+        absentCount: 0,
+        stale: false
+    });
+    assert.match(text, /1\. Tim Satu \(2 anggota\)\nKetua: Andi\nTopik: Teknologi ramah lingkungan\n1\. Andi/);
+    assert.match(text, /2\. Tim Dua \(1 anggota\)\n1\. Citra/);
+
+    assert.strictEqual(
+        exporter.formatGroup(groups[0]),
+        "Tim Satu (2 anggota)\nKetua: Andi\nTopik: Teknologi ramah lingkungan\n1. Andi (Laki-laki)\n2. Budi\n"
+    );
+    assert.strictEqual(exporter.formatGroup(groups[1]), "Tim Dua (1 anggota)\n1. Citra\n");
+});
+
+test("serialize and parseImport round-trip backup data and reject invalid JSON", () => {
+    const sample = storage.validate({
+        version: 2,
+        members: [
+            { name: "Andi", gender: "male" },
+            { name: "Budi", gender: "", absent: true }
+        ],
+        groupCount: 1,
+        groups: [{
+            id: "g1",
+            name: "Tim Satu",
+            leader: "Andi",
+            topic: "Keamanan data pribadi",
+            members: ["Andi"]
+        }],
+        history: [{
+            id: "s1",
+            name: "Sesi Cadangan",
+            createdAt: "2026-11-17T03:30:00.000Z",
+            updatedAt: "2026-11-17T04:00:00.000Z",
+            members: ["Andi", { name: "Budi", absent: true }],
+            groupCount: 1,
+            groups: [{
+                id: "g1",
+                name: "Tim Satu",
+                leader: "Andi",
+                topic: "Keamanan data pribadi",
+                members: ["Andi"]
+            }],
+            options: {
+                avoidRepeatedPairs: true,
+                leaders: true,
+                topics: true,
+                rules: { together: [], separate: [] }
+            }
+        }],
+        activeSessionId: "s1",
+        options: {
+            avoidRepeatedPairs: true,
+            leaders: true,
+            topics: true,
+            rules: { together: [["Andi", "Budi"]], separate: [] }
+        },
+        settings: { theme: "dark" },
+        updatedAt: "2026-11-17T04:05:00.000Z"
+    });
+    assert.ok(sample);
+    assert.strictEqual(storage.serialize(null), null);
+
+    const serialized = storage.serialize(sample);
+    assert.ok(serialized.endsWith("\n"));
+    const roundTrip = storage.parseImport(serialized);
+    assert.strictEqual(roundTrip.ok, true);
+    assert.deepStrictEqual(roundTrip.data, JSON.parse(JSON.stringify(sample)));
+    assert.strictEqual(storage.parseImport(`\uFEFF\n${serialized}`).ok, true);
+    assert.strictEqual(exporter.buildBackupFilename(new Date(2026, 10, 17, 12, 0, 0)), "DeTim-Data-2026-11-17.json");
+    assert.strictEqual(exporter.buildBackupFilename(new Date(2026, 0, 5, 12, 0, 0)), "DeTim-Data-2026-01-05.json");
+    assert.deepStrictEqual(exporter.downloadJson(""), { ok: false, code: "download" });
+
+    const invalidCases = [
+        [null, /tidak valid/i],
+        ["", /kosong/i],
+        ["bukan json", /bukan JSON/i],
+        ["[]", /objek JSON/i],
+        ['{"version":3,"members":[]}', /Versi data tidak didukung/],
+        ['{"version":2}', /daftar anggota/],
+        ['{"version":2,"members":[],"groups":{}}', /data kelompok/],
+        ['{"version":2,"members":[],"history":{}}', /riwayat/],
+        ['{"version":2,"members":[],"options":[]}', /opsi lanjutan/],
+        ['{"version":2,"members":[],"settings":"dark"}', /pengaturan/],
+        ['{"version":2,"members":[{"name":"   "}]}', /tidak berisi data yang valid/],
+        ['{"version":2,"members":["Andi"],"groups":[{"name":"Kosong","members":[]}]}', /Data kelompok.*tidak valid/],
+        ['{"version":2,"members":["Andi"],"history":[{"members":[],"groups":[]}]}', /Riwayat.*tidak valid/]
+    ];
+    invalidCases.forEach(([input, pattern]) => {
+        const result = storage.parseImport(input);
+        assert.strictEqual(result.ok, false, `expected invalid import for ${String(input)}`);
+        assert.match(result.error, pattern);
+    });
+});
+
+test("HTML exposes Tahap 3 controls inside the expected panels", () => {
+    const root = path.join(__dirname, "..");
+    const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+    const advancedMatch = index.match(/<details class="advanced-options" id="advancedOptions">([\s\S]*?)<\/details>/);
+    assert.ok(advancedMatch);
+    assert.match(advancedMatch[1], /id="avoidPairsOption"/);
+    assert.match(advancedMatch[1], /id="leaderOption"/);
+    assert.match(advancedMatch[1], /id="topicOption"/);
+    assert.match(index, /id="resultActions"[\s\S]*?id="regenerateBtn"[\s\S]*?id="presentBtn"[\s\S]*?id="copyAllBtn"/);
+    assert.match(index, /id="kelola"[\s\S]*?id="resetSessionBtn"[\s\S]*?id="exportJsonBtn"[\s\S]*?id="importJsonBtn"[\s\S]*?id="deleteAllBtn"[\s\S]*?id="importJsonInput"/);
+    assert.match(index, /<dialog[^>]*id="presentationDialog"[\s\S]*?id="presentationNextBtn"/);
+    assert.match(index, /id="confettiLayer"/);
+});
+
+test("PWA manifest and service worker cover the offline app shell", () => {
+    const root = path.join(__dirname, "..");
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
+    assert.strictEqual(manifest.start_url, "./index.html");
+    assert.strictEqual(manifest.scope, "./");
+    assert.strictEqual(manifest.display, "standalone");
+    manifest.icons.forEach((icon) => {
+        assert.ok(fs.existsSync(path.join(root, icon.src)), `missing PWA icon ${icon.src}`);
+    });
+    ["192x192", "512x512"].forEach((size) => {
+        assert.ok(manifest.icons.some((icon) => icon.sizes === size && icon.purpose === "any"));
+        assert.ok(manifest.icons.some((icon) => icon.sizes === size && icon.purpose === "maskable"));
+    });
+
+    const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+    assert.match(sw, /self\.addEventListener\("install"/);
+    assert.match(sw, /self\.addEventListener\("activate"/);
+    assert.match(sw, /self\.addEventListener\("fetch"/);
+    const precached = [...sw.matchAll(/"\.\/([^"]+)"/g)].map((match) => match[1]);
+    [
+        "index.html",
+        "css/fonts.css",
+        "css/style.css",
+        "css/components.css",
+        "css/responsive.css",
+        "js/storage.js",
+        "js/grouping.js",
+        "js/members.js",
+        "js/history.js",
+        "js/export.js",
+        "js/app.js",
+        "manifest.webmanifest"
+    ].forEach((file) => {
+        assert.ok(precached.includes(file), `service worker does not precache ${file}`);
+    });
+    [...new Set(precached)].forEach((file) => {
+        assert.ok(fs.existsSync(path.join(root, file)), `precached file does not exist: ${file}`);
+    });
+
+    const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+    assert.match(index, /<link rel="manifest" href="manifest\.webmanifest">/);
+    const app = fs.readFileSync(path.join(root, "js", "app.js"), "utf8");
+    assert.match(app, /navigator\.serviceWorker\.register\("\.\/sw\.js"\)/);
+    assert.match(app, /protocol !== "http:" && protocol !== "https:"/);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

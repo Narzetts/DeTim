@@ -9,10 +9,12 @@
 
     const byId = (id) => document.getElementById(id);
 
-    const SHUFFLE_DURATION_MS = 1600;
-    const SHUFFLE_REDUCED_MS = 300;
+    const SHUFFLE_DURATION_MS = 1000;
     const SHUFFLE_MAX_LANES = 3;
     const SHUFFLE_SLOTS = 3;
+    const LIST_FLIP_DURATION_MS = 190;
+    const MAX_IMPORT_FILE_SIZE = 5 * 1024 * 1024;
+    const CONFETTI_PIECE_COUNT = 30;
 
     const dom = {
         themeColor: byId("themeColor"),
@@ -38,6 +40,18 @@
         decreaseGroups: byId("decreaseGroups"),
         increaseGroups: byId("increaseGroups"),
         generateBtn: byId("generateBtn"),
+        advancedOptions: byId("advancedOptions"),
+        avoidPairsOption: byId("avoidPairsOption"),
+        leaderOption: byId("leaderOption"),
+        topicOption: byId("topicOption"),
+        ruleMemberA: byId("ruleMemberA"),
+        ruleMemberB: byId("ruleMemberB"),
+        ruleKind: byId("ruleKind"),
+        addRuleBtn: byId("addRuleBtn"),
+        ruleError: byId("ruleError"),
+        rulesList: byId("rulesList"),
+        rulesEmpty: byId("rulesEmpty"),
+        rulesStatus: byId("rulesStatus"),
         resultsTitle: byId("resultsTitle"),
         resultStatus: byId("resultStatus"),
         resultMeta: byId("resultMeta"),
@@ -50,9 +64,12 @@
         shuffleLanes: byId("shuffleLanes"),
         shuffleProgressBar: byId("shuffleProgressBar"),
         shuffleFoot: byId("shuffleFoot"),
+        shuffleSkipBtn: byId("shuffleSkipBtn"),
         shuffleStatus: byId("shuffleStatus"),
         regenerateBtn: byId("regenerateBtn"),
+        presentBtn: byId("presentBtn"),
         copyAllBtn: byId("copyAllBtn"),
+        shareBtn: byId("shareBtn"),
         downloadBtn: byId("downloadBtn"),
         printBtn: byId("printBtn"),
         staleBanner: byId("staleBanner"),
@@ -65,8 +82,22 @@
         historyEmpty: byId("historyEmpty"),
         clearHistoryBtn: byId("clearHistoryBtn"),
         resetSessionBtn: byId("resetSessionBtn"),
+        exportJsonBtn: byId("exportJsonBtn"),
+        importJsonBtn: byId("importJsonBtn"),
+        importJsonInput: byId("importJsonInput"),
         deleteAllBtn: byId("deleteAllBtn"),
         toastRegion: byId("toastRegion"),
+        presentationDialog: byId("presentationDialog"),
+        presentationTitle: byId("presentationTitle"),
+        presentationProgress: byId("presentationProgress"),
+        presentationProgressBar: byId("presentationProgressBar"),
+        presentationStage: byId("presentationStage"),
+        presentationPrevBtn: byId("presentationPrevBtn"),
+        presentationNextBtn: byId("presentationNextBtn"),
+        presentationNextLabel: byId("presentationNextLabel"),
+        presentationCloseBtn: byId("presentationCloseBtn"),
+        presentationStatus: byId("presentationStatus"),
+        confettiLayer: byId("confettiLayer"),
         confirmDialog: byId("confirmDialog"),
         confirmTitle: byId("confirmTitle"),
         confirmMessage: byId("confirmMessage"),
@@ -85,6 +116,10 @@
     let lastStorageCode = null;
     let groupCreation = null;
     let lockedControls = null;
+    let hasRenderedMembers = false;
+    let hasRenderedGroups = false;
+    let suppressGroupMemberAnimation = false;
+    let presentation = null;
 
     function createIcon(name, className) {
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -139,6 +174,197 @@
 
     function prefersReducedMotion() {
         return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+
+    function cloneOptionsState(options) {
+        const raw = options && typeof options === "object" ? options : {};
+        const pairs = (list) => (Array.isArray(list)
+            ? list.filter((entry) => Array.isArray(entry)).map((entry) => [...entry])
+            : []);
+        return {
+            avoidRepeatedPairs: raw.avoidRepeatedPairs === true,
+            leaders: raw.leaders === true,
+            topics: raw.topics === true,
+            rules: {
+                together: pairs(raw.rules && raw.rules.together),
+                separate: pairs(raw.rules && raw.rules.separate)
+            }
+        };
+    }
+
+    function optionsSignature(options) {
+        const raw = options && typeof options === "object" ? options : {};
+        const rules = raw.rules && typeof raw.rules === "object" ? raw.rules : {};
+        const canonical = (list) => (Array.isArray(list) ? list : [])
+            .filter((entry) => Array.isArray(entry) && entry.length === 2)
+            .map(([a, b]) => [String(a).trim().toLowerCase(), String(b).trim().toLowerCase()].sort().join("\u0000"))
+            .sort()
+            .join("\u0001");
+        return [
+            raw.avoidRepeatedPairs === true ? "1" : "0",
+            raw.leaders === true ? "1" : "0",
+            raw.topics === true ? "1" : "0",
+            canonical(rules.together),
+            canonical(rules.separate)
+        ].join("|");
+    }
+
+    function normalizeStateOptions() {
+        state.options = grouping.normalizeOptions(state.options, state.members);
+        return state.options;
+    }
+
+    function ensureGroupLeaders(groups) {
+        return groups.map((group) => {
+            if (!group || !Array.isArray(group.members) || group.members.length === 0) return group;
+            const leaderKey = typeof group.leader === "string" ? memberTools.nameKey(group.leader) : "";
+            if (leaderKey && group.members.some((member) => memberTools.nameKey(member) === leaderKey)) {
+                return { ...group, leader: group.leader };
+            }
+            const leader = group.members[Math.floor(Math.random() * group.members.length)];
+            return { ...group, leader: memberTools.memberName(leader) };
+        });
+    }
+
+    function clearRuleError() {
+        dom.ruleError.hidden = true;
+        dom.ruleError.textContent = "";
+    }
+
+    function showRuleError(message) {
+        dom.ruleError.textContent = message;
+        dom.ruleError.hidden = false;
+    }
+
+    function fillRuleSelect(select, members, preferredName, emptyLabel) {
+        select.replaceChildren();
+        if (members.length === 0) {
+            const option = createElement("option", "", emptyLabel || "Belum ada anggota hadir");
+            option.value = "";
+            select.appendChild(option);
+            select.value = "";
+            return "";
+        }
+
+        members.forEach((member) => {
+            const name = memberTools.memberName(member);
+            const option = createElement("option", "", name);
+            option.value = name;
+            select.appendChild(option);
+        });
+
+        const preferredKey = typeof preferredName === "string" ? memberTools.nameKey(preferredName) : "";
+        const match = preferredKey
+            ? members.find((member) => memberTools.nameKey(member) === preferredKey)
+            : null;
+        const chosen = match ? memberTools.memberName(match) : memberTools.memberName(members[0]);
+        select.value = chosen;
+        return chosen;
+    }
+
+    function renderAdvancedOptions() {
+        const attending = memberTools.attendingMembers(state.members);
+        dom.avoidPairsOption.checked = state.options.avoidRepeatedPairs === true;
+        dom.leaderOption.checked = state.options.leaders === true;
+        dom.topicOption.checked = state.options.topics === true;
+
+        const previousA = dom.ruleMemberA.value;
+        const previousB = dom.ruleMemberB.value;
+        const canRule = attending.length >= 2;
+        dom.ruleMemberA.disabled = !canRule;
+        dom.ruleMemberB.disabled = !canRule;
+        dom.ruleKind.disabled = !canRule;
+        dom.addRuleBtn.disabled = !canRule;
+
+        if (!canRule) {
+            const emptyLabel = attending.length === 0 ? "Belum ada anggota hadir" : "Butuh minimal 2 anggota hadir";
+            fillRuleSelect(dom.ruleMemberA, [], "", emptyLabel);
+            fillRuleSelect(dom.ruleMemberB, [], "", emptyLabel);
+        } else {
+            const first = fillRuleSelect(dom.ruleMemberA, attending, previousA);
+            fillRuleSelect(dom.ruleMemberB, attending, previousB);
+            if (dom.ruleMemberB.value && memberTools.nameKey(dom.ruleMemberB.value) === memberTools.nameKey(first)) {
+                const alternative = attending.find((member) => memberTools.nameKey(member) !== memberTools.nameKey(first));
+                if (alternative) dom.ruleMemberB.value = memberTools.memberName(alternative);
+            }
+        }
+
+        clearRuleError();
+
+        const rules = state.options.rules || { together: [], separate: [] };
+        const entries = [];
+        [["together", "Harus bersama"], ["separate", "Jangan sekelompok"]].forEach(([kind, label]) => {
+            (Array.isArray(rules[kind]) ? rules[kind] : []).forEach((pair, index) => {
+                if (!Array.isArray(pair) || pair.length !== 2) return;
+                entries.push({ kind, label, index, a: pair[0], b: pair[1] });
+            });
+        });
+
+        const fragment = document.createDocumentFragment();
+        entries.forEach((entry) => {
+            const item = createElement("li", "rule-item");
+            item.appendChild(createElement("span", `rule-tag rule-tag--${entry.kind}`, entry.label));
+            item.appendChild(createElement("span", "rule-names", `${entry.a} dan ${entry.b}`));
+
+            const remove = createElement("button", "icon-button rule-remove");
+            remove.type = "button";
+            remove.dataset.ruleKind = entry.kind;
+            remove.dataset.ruleIndex = String(entry.index);
+            remove.setAttribute("aria-label", `Hapus aturan ${entry.a} dan ${entry.b} (${entry.label.toLowerCase()})`);
+            remove.appendChild(createIcon("i-x"));
+            item.appendChild(remove);
+
+            fragment.appendChild(item);
+        });
+
+        dom.rulesList.replaceChildren(fragment);
+        dom.rulesList.hidden = entries.length === 0;
+        dom.rulesEmpty.hidden = entries.length > 0;
+    }
+
+    function capturePositions(container, selector, keyAttribute) {
+        const positions = new Map();
+        if (!container || prefersReducedMotion()) return positions;
+        container.querySelectorAll(selector).forEach((element) => {
+            const key = element.dataset[keyAttribute];
+            if (!key) return;
+            const rect = element.getBoundingClientRect();
+            if (rect.width === 0 && rect.height === 0) return;
+            positions.set(key, rect);
+        });
+        return positions;
+    }
+
+    function animateListChanges(container, previous, selector, keyAttribute) {
+        if (!container || !previous || prefersReducedMotion()) return;
+
+        container.querySelectorAll(selector).forEach((element) => {
+            const key = element.dataset[keyAttribute];
+            const nextRect = element.getBoundingClientRect();
+            if (nextRect.width === 0 && nextRect.height === 0) return;
+            const previousRect = key ? previous.get(key) : null;
+
+            if (previousRect) {
+                const dx = previousRect.left - nextRect.left;
+                const dy = previousRect.top - nextRect.top;
+                if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+                if (typeof element.animate === "function") {
+                    element.animate(
+                        [
+                            { transform: `translate(${dx}px, ${dy}px)` },
+                            { transform: "translate(0, 0)" }
+                        ],
+                        { duration: LIST_FLIP_DURATION_MS, easing: "cubic-bezier(0.2, 0.7, 0.25, 1)" }
+                    );
+                }
+                return;
+            }
+
+            element.classList.add("is-entering");
+            const cleanup = () => element.classList.remove("is-entering");
+            element.addEventListener("animationend", cleanup, { once: true });
+            window.setTimeout(cleanup, 400);
+        });
     }
 
     function notify(message, type, options) {
@@ -301,14 +527,23 @@
         return true;
     }
 
+    function attendingCount() {
+        return memberTools.attendingCount(state.members);
+    }
+
+    function absentCount() {
+        return memberTools.absentCount(state.members);
+    }
+
     function normalizeGroupCount() {
-        if (state.members.length === 0) {
+        const present = attendingCount();
+        if (present === 0) {
             state.groupCount = 2;
             return;
         }
 
         const count = Number.isInteger(state.groupCount) ? state.groupCount : 1;
-        state.groupCount = Math.min(Math.max(count, 1), state.members.length);
+        state.groupCount = Math.min(Math.max(count, 1), present);
     }
 
     function updateInputPreview() {
@@ -369,14 +604,20 @@
     }
 
     function updateDistributionPreview() {
-        const membersCount = state.members.length;
+        const memberCount = state.members.length;
+        const presentCount = attendingCount();
 
-        if (membersCount === 0) {
+        if (memberCount === 0) {
             dom.distributionHint.textContent = "Tambahkan anggota untuk melihat pembagian.";
             return;
         }
 
-        const distribution = grouping.describeDistribution(membersCount, state.groupCount);
+        if (presentCount === 0) {
+            dom.distributionHint.textContent = "Tandai minimal satu anggota hadir untuk melihat pembagian.";
+            return;
+        }
+
+        const distribution = grouping.describeDistribution(presentCount, state.groupCount);
         if (!distribution) {
             dom.distributionHint.textContent = "Periksa jumlah kelompok.";
             return;
@@ -392,16 +633,29 @@
 
     function renderMembers() {
         const count = state.members.length;
-        dom.membersCount.textContent = memberLabel(count);
+        const presentCount = attendingCount();
+        const notPresentCount = count - presentCount;
+        dom.membersCount.textContent = notPresentCount > 0
+            ? `${memberLabel(count)} · ${presentCount} hadir, ${notPresentCount} tidak hadir`
+            : memberLabel(count);
         dom.clearMembersBtn.disabled = count === 0;
         dom.membersEmpty.hidden = count > 0;
 
+        const animateChanges = hasRenderedMembers;
+        const previousPositions = animateChanges
+            ? capturePositions(dom.membersList, ".member-row", "memberKey")
+            : null;
         const fragment = document.createDocumentFragment();
 
         state.members.forEach((member, index) => {
             const name = memberTools.memberName(member);
-            const row = createElement("li", `member-row${editingMemberIndex === index ? " member-row--editing" : ""}`);
+            const absent = memberTools.isAbsent(member);
+            const row = createElement(
+                "li",
+                `member-row${editingMemberIndex === index ? " member-row--editing" : ""}${absent ? " member-row--absent" : ""}`
+            );
             row.dataset.index = String(index);
+            row.dataset.memberKey = memberTools.nameKey(member);
 
             if (editingMemberIndex === index) {
                 const form = createElement("form", "member-edit-form");
@@ -448,7 +702,23 @@
                 const badge = genderBadge(memberTools.memberGender(member));
                 if (badge) label.appendChild(badge);
 
+                if (absent) {
+                    label.appendChild(createElement("span", "absence-badge", "Tidak hadir"));
+                }
+
                 const actions = createElement("div", "member-actions");
+
+                const presence = createElement("button", "row-action row-action--presence");
+                presence.type = "button";
+                presence.dataset.action = "toggle-absent";
+                presence.dataset.index = String(index);
+                presence.setAttribute(
+                    "aria-label",
+                    absent ? `Tandai ${name} hadir kembali` : `Tandai ${name} tidak hadir`
+                );
+                presence.title = absent ? "Tandai hadir" : "Tandai tidak hadir";
+                presence.appendChild(createIcon(absent ? "i-user-check" : "i-user-off"));
+
                 const edit = createElement("button", "row-action");
                 edit.type = "button";
                 edit.dataset.action = "edit-member";
@@ -463,7 +733,7 @@
                 remove.setAttribute("aria-label", `Hapus ${name}`);
                 remove.appendChild(createIcon("i-trash"));
 
-                actions.append(edit, remove);
+                actions.append(presence, edit, remove);
                 row.append(number, label, actions);
             }
 
@@ -471,6 +741,10 @@
         });
 
         dom.membersList.replaceChildren(fragment);
+        if (animateChanges) {
+            animateListChanges(dom.membersList, previousPositions, ".member-row", "memberKey");
+        }
+        hasRenderedMembers = true;
 
         if (editingMemberIndex !== null) {
             const input = dom.membersList.querySelector(".member-row--editing .inline-input");
@@ -482,16 +756,23 @@
     }
 
     function renderConfig() {
-        const max = state.members.length > 0 ? state.members.length : 2;
+        const total = state.members.length;
+        const presentCount = attendingCount();
+        const notPresentCount = total - presentCount;
+        const max = presentCount > 0 ? presentCount : 2;
         dom.groupCountInput.max = String(max);
         dom.groupCountInput.value = String(state.groupCount);
 
-        if (state.members.length === 0) {
+        if (total === 0) {
             dom.groupCountHint.textContent = "Tambahkan anggota terlebih dahulu.";
-        } else if (state.members.length === 1) {
+        } else if (presentCount === 0) {
+            dom.groupCountHint.textContent = "Semua anggota ditandai tidak hadir. Tandai minimal satu anggota hadir untuk membuat kelompok.";
+        } else if (total === 1) {
             dom.groupCountHint.textContent = "Tersedia 1 kelompok untuk 1 anggota.";
+        } else if (notPresentCount > 0) {
+            dom.groupCountHint.textContent = `Tentukan antara 1 dan ${presentCount}. ${notPresentCount} anggota tidak hadir tidak ikut dibagi.`;
         } else {
-            dom.groupCountHint.textContent = `Tentukan antara 1 dan ${state.members.length}.`;
+            dom.groupCountHint.textContent = `Tentukan antara 1 dan ${total}.`;
         }
 
         updateDistributionPreview();
@@ -524,6 +805,23 @@
             groupLabel(state.groups.length)
         ];
 
+        const notPresentCount = absentCount();
+        if (notPresentCount > 0) {
+            metaParts.push(`${notPresentCount} tidak hadir`);
+        }
+
+        const resultOptions = session ? session.options : state.options;
+        if (resultOptions && resultOptions.avoidRepeatedPairs === true) {
+            const attending = memberTools.attendingMembers(state.members);
+            const attendingKeys = new Set(attending.map((member) => memberTools.nameKey(member)));
+            const previousHistory = state.history.filter((item) => item.id !== state.activeSessionId);
+            const historyCounts = grouping.generatePairCounts(previousHistory, attendingKeys);
+            const stats = grouping.computeGroupingStats(state.groups, historyCounts, true);
+            metaParts.push(stats.repeatedPairs === 0
+                ? "Tanpa pasangan berulang"
+                : `${stats.repeatedPairs} pasangan berulang`);
+        }
+
         if (session) {
             const updated = new Date(session.updatedAt).getTime() - new Date(session.createdAt).getTime();
             if (updated > 60000) {
@@ -537,7 +835,7 @@
         dom.staleBanner.hidden = !stale.stale;
         if (stale.stale) {
             dom.staleMessage.textContent = stale.message;
-            dom.refreshStaleBtn.hidden = state.members.length === 0;
+            dom.refreshStaleBtn.hidden = attendingCount() === 0;
         }
 
         dom.groupsGrid.dataset.stale = String(stale.stale);
@@ -556,6 +854,10 @@
         if (dragState) resetDragState();
         if (touchDrag) cleanupTouchDrag();
 
+        const animateMembers = hasRenderedGroups && !suppressGroupMemberAnimation;
+        const previousMemberPositions = animateMembers
+            ? capturePositions(dom.groupsGrid, ".group-member", "memberKey")
+            : null;
         const fragment = document.createDocumentFragment();
 
         state.groups.forEach((group, index) => {
@@ -600,6 +902,14 @@
                 heading.appendChild(createElement("p", "group-count", countText));
             }
 
+            const topicText = typeof group.topic === "string" ? group.topic.trim() : "";
+            if (topicText) {
+                const topic = createElement("p", "group-topic");
+                topic.appendChild(createElement("span", "group-topic__label", "Topik"));
+                topic.appendChild(createElement("span", "group-topic__text", topicText));
+                heading.appendChild(topic);
+            }
+
             const tools = createElement("div", "group-tools");
 
             const copy = createElement("button", "row-action");
@@ -620,19 +930,35 @@
             head.append(ordinal, heading, tools);
 
             const list = createElement("ol", "group-members");
+            const leaderKey = typeof group.leader === "string" ? memberTools.nameKey(group.leader) : "";
             group.members.forEach((member, memberIndex) => {
                 const item = createElement("li", "group-member");
                 item.draggable = true;
                 item.tabIndex = 0;
                 item.dataset.groupIndex = String(index);
                 item.dataset.memberIndex = String(memberIndex);
+                item.dataset.memberKey = memberTools.nameKey(member);
+                const isLeader = Boolean(leaderKey) && memberTools.nameKey(member) === leaderKey;
+                if (isLeader) item.classList.add("is-leader");
 
                 item.appendChild(createIcon("i-grip", "icon group-member__grip"));
                 item.appendChild(createElement("span", "group-member-index", String(memberIndex + 1)));
                 item.appendChild(createElement("span", "group-member-name", memberTools.memberName(member)));
 
+                const badges = [];
+                if (isLeader) {
+                    const leaderBadge = createElement("span", "leader-badge", "Ketua");
+                    leaderBadge.title = "Ketua kelompok";
+                    badges.push(leaderBadge);
+                }
                 const badge = genderBadge(memberTools.memberGender(member));
-                if (badge) item.appendChild(badge);
+                if (badge) badges.push(badge);
+
+                if (badges.length > 0) {
+                    const badgeWrap = createElement("span", "group-member-badges");
+                    badges.forEach((entry) => badgeWrap.appendChild(entry));
+                    item.appendChild(badgeWrap);
+                }
 
                 list.appendChild(item);
             });
@@ -642,6 +968,10 @@
         });
 
         dom.groupsGrid.replaceChildren(fragment);
+        if (animateMembers) {
+            animateListChanges(dom.groupsGrid, previousMemberPositions, ".group-member", "memberKey");
+        }
+        hasRenderedGroups = true;
     }
 
     function renderHistory() {
@@ -671,7 +1001,11 @@
                 nameLine.appendChild(badge);
             }
 
-            const meta = createElement("p", "history-meta", `${memberLabel(session.members.length)} · ${groupLabel(session.groupCount)}`);
+            const attending = memberTools.attendingCount(session.members);
+            const metaText = attending < session.members.length
+                ? `${memberLabel(session.members.length)} (${attending} hadir) · ${groupLabel(session.groupCount)}`
+                : `${memberLabel(session.members.length)} · ${groupLabel(session.groupCount)}`;
+            const meta = createElement("p", "history-meta", metaText);
 
             main.append(nameLine, meta);
 
@@ -710,7 +1044,8 @@
             .flatMap((group) => group.members)
             .map(memberSignature)
             .sort();
-        const currentMembers = state.members
+        const attending = memberTools.attendingMembers(state.members);
+        const currentMembers = attending
             .map(memberSignature)
             .sort();
 
@@ -718,6 +1053,14 @@
             || currentMembers.some((signature, index) => signature !== reportedMembers[index]);
 
         if (membersDiffer) {
+            if (attending.length === 0) {
+                return {
+                    stale: true,
+                    reason: "members",
+                    message: "Semua anggota ditandai tidak hadir. Tandai minimal satu anggota hadir lalu acak ulang."
+                };
+            }
+
             return {
                 stale: true,
                 reason: "members",
@@ -735,6 +1078,52 @@
             };
         }
 
+        const rulesCheck = grouping.evaluateRules(state.groups, attending, state.options.rules);
+        if (!rulesCheck.ok) {
+            return {
+                stale: true,
+                reason: "options",
+                message: "Hasil di bawah belum memenuhi aturan pasangan terbaru. Acak ulang agar semua aturan terpenuhi."
+            };
+        }
+
+        if (state.options.leaders === true) {
+            const leadersComplete = state.groups.every((group) => {
+                if (typeof group.leader !== "string" || !group.leader.trim()) return false;
+                const leaderKey = memberTools.nameKey(group.leader);
+                return group.members.some((member) => memberTools.nameKey(member) === leaderKey);
+            });
+            if (!leadersComplete) {
+                return {
+                    stale: true,
+                    reason: "options",
+                    message: "Opsi ketua kelompok aktif, tetapi hasil ini belum memiliki ketua di setiap kelompok. Acak ulang untuk memilih ketua."
+                };
+            }
+        }
+
+        if (state.options.topics === true) {
+            const topicsComplete = state.groups.every((group) => (
+                typeof group.topic === "string" && group.topic.trim().length > 0
+            ));
+            if (!topicsComplete) {
+                return {
+                    stale: true,
+                    reason: "options",
+                    message: "Opsi topik tugas acak aktif, tetapi hasil ini belum memiliki topik di setiap kelompok. Acak ulang untuk memilih topik."
+                };
+            }
+        }
+
+        const session = historyTools.find(state.history, state.activeSessionId);
+        if (session && optionsSignature(session.options) !== optionsSignature(state.options)) {
+            return {
+                stale: true,
+                reason: "options",
+                message: "Opsi lanjutan berubah setelah hasil ini dibuat. Acak ulang agar hasil sesuai opsi terbaru."
+            };
+        }
+
         return { stale: false, reason: "", message: "" };
     }
 
@@ -748,7 +1137,7 @@
 
         if (stale.stale) {
             dom.staleMessage.textContent = stale.message;
-            dom.refreshStaleBtn.hidden = state.members.length === 0;
+            dom.refreshStaleBtn.hidden = attendingCount() === 0;
         }
     }
 
@@ -756,6 +1145,7 @@
         renderStorageStatus();
         renderMembers();
         renderConfig();
+        renderAdvancedOptions();
         updateInputPreview();
         renderResults();
         renderHistory();
@@ -770,6 +1160,7 @@
             createdAt: session ? session.createdAt : state.updatedAt,
             memberCount: flattened,
             groupCount: state.groups.length,
+            absentCount: absentCount(),
             stale: getStaleState().stale
         };
     }
@@ -814,6 +1205,7 @@
 
         state.members = result.members;
         normalizeGroupCount();
+        normalizeStateOptions();
         editingMemberIndex = null;
         dom.memberInput.value = "";
         clearMemberError();
@@ -849,8 +1241,18 @@
             memberTools.memberName(previous) !== memberTools.memberName(current)
             || memberTools.memberGender(previous) !== memberTools.memberGender(current)
         );
+        const previousName = previous === undefined ? "" : memberTools.memberName(previous);
+        const currentName = memberTools.memberName(current);
 
         state.members = result.members;
+        if (previousName && currentName && memberTools.nameKey(previousName) !== memberTools.nameKey(currentName)) {
+            const renames = { [memberTools.nameKey(previousName)]: currentName };
+            state.options = {
+                ...state.options,
+                rules: grouping.reconcileRules(state.options.rules, state.members, renames)
+            };
+        }
+        normalizeStateOptions();
         editingMemberIndex = null;
         persist();
         renderAll();
@@ -867,12 +1269,10 @@
         if (!member) return;
 
         const name = memberTools.memberName(member);
+        const previousOptions = cloneOptionsState(state.options);
         state.members = memberTools.removeMember(state.members, index);
-        if (state.members.length === 0) {
-            state.groupCount = 2;
-        } else {
-            state.groupCount = Math.min(state.groupCount, state.members.length);
-        }
+        normalizeGroupCount();
+        normalizeStateOptions();
 
         editingMemberIndex = null;
         persist();
@@ -898,6 +1298,10 @@
                     const next = [...state.members];
                     next.splice(Math.min(index, next.length), 0, member);
                     state.members = next;
+                    state.options = grouping.normalizeOptions({
+                        ...state.options,
+                        rules: previousOptions.rules
+                    }, state.members);
                     normalizeGroupCount();
                     persist();
                     renderAll();
@@ -907,12 +1311,46 @@
         });
     }
 
+    function toggleMemberAbsent(index) {
+        const member = state.members[index];
+        if (!member) return;
+
+        const name = memberTools.memberName(member);
+        const nextAbsent = !memberTools.isAbsent(member);
+        const nextMembers = memberTools.setAbsent(state.members, index, nextAbsent);
+        if (nextMembers === state.members) return;
+
+        state.members = nextMembers;
+        editingMemberIndex = null;
+        normalizeGroupCount();
+        normalizeStateOptions();
+        persist();
+        renderAll();
+        focusMemberAction(index, "toggle-absent");
+
+        notify(
+            nextAbsent
+                ? `${name} ditandai tidak hadir dan tidak ikut dibagi.`
+                : `${name} kembali hadir dan akan ikut dibagi.`,
+            nextAbsent ? "info" : "success"
+        );
+    }
+
     function cloneGroupList(groups) {
-        return groups.map((group) => ({
-            id: group.id,
-            name: group.name,
-            members: group.members.map((member) => memberTools.copyMember(member))
-        }));
+        return groups.map((group) => {
+            const copy = {
+                id: group.id,
+                name: group.name,
+                members: group.members.map((member) => memberTools.copyMember(member))
+            };
+            if (typeof group.leader === "string" && group.leader.trim()) {
+                copy.leader = group.leader.trim();
+            }
+            if (typeof group.topic === "string" && group.topic.trim()) {
+                copy.topic = group.topic.trim();
+            }
+            return copy;
+        });
     }
 
     function syncActiveSessionGroups(groups) {
@@ -960,6 +1398,9 @@
         const previousHistory = state.history;
 
         state.groups = result.groups;
+        if (state.groups.some((group) => typeof group.leader === "string" && group.leader.trim())) {
+            state.groups = ensureGroupLeaders(state.groups);
+        }
         editingGroupIndex = null;
         syncActiveSessionGroups(state.groups);
         persist();
@@ -1023,13 +1464,19 @@
             return;
         }
 
+        const presentCount = attendingCount();
+        if (presentCount === 0) {
+            dom.distributionHint.textContent = "Tandai minimal satu anggota hadir untuk melihat pembagian.";
+            return;
+        }
+
         const raw = dom.groupCountInput.value.trim();
         if (!raw) {
             dom.distributionHint.textContent = "Isi jumlah kelompok untuk melihat pembagian.";
             return;
         }
 
-        const result = grouping.validateGroupCount(raw, state.members.length);
+        const result = grouping.validateGroupCount(raw, presentCount);
         if (!result.ok) {
             dom.distributionHint.textContent = "Periksa jumlah kelompok.";
             dom.groupCountError.textContent = result.message;
@@ -1051,7 +1498,14 @@
             return;
         }
 
-        const result = grouping.validateGroupCount(dom.groupCountInput.value, state.members.length);
+        const presentCount = attendingCount();
+        if (presentCount === 0) {
+            clearGroupError();
+            dom.groupCountInput.value = String(state.groupCount);
+            return;
+        }
+
+        const result = grouping.validateGroupCount(dom.groupCountInput.value, presentCount);
         if (!result.ok) {
             showGroupError(result.message, false);
             return;
@@ -1071,7 +1525,8 @@
         const parsed = /^\d+$/.test(dom.groupCountInput.value.trim())
             ? Number(dom.groupCountInput.value.trim())
             : state.groupCount;
-        const max = state.members.length > 0 ? state.members.length : 2;
+        const presentCount = attendingCount();
+        const max = presentCount > 0 ? presentCount : 2;
         const next = Math.min(Math.max(parsed + delta, 1), max);
 
         state.groupCount = next;
@@ -1126,6 +1581,7 @@
             ".workspace-members input",
             ".workspace-members select",
             "#configForm input",
+            "#configForm select",
             "#configForm button",
             "#resultActions button",
             "#staleBanner button",
@@ -1133,6 +1589,8 @@
             "#toastRegion button",
             "#clearHistoryBtn",
             "#resetSessionBtn",
+            "#exportJsonBtn",
+            "#importJsonBtn",
             "#deleteAllBtn"
         ].join(", "));
 
@@ -1249,7 +1707,7 @@
         dom.shuffleProgressBar.style.width = `${ratio * 100}%`;
         dom.shufflePercent.textContent = `${percent}%`;
 
-        if (!creation.reduced && now - creation.lastTickAt >= creation.tickGap) {
+        if (now - creation.lastTickAt >= creation.tickGap) {
             creation.lastTickAt = now;
             tickShuffleNames(creation);
 
@@ -1268,10 +1726,26 @@
     }
 
     function startGroupCreation(groups, groupCount, isRegenerate) {
-        const names = state.members.map((member) => memberTools.memberName(member)).filter(Boolean);
-        const reduced = prefersReducedMotion();
-        const duration = reduced ? SHUFFLE_REDUCED_MS : SHUFFLE_DURATION_MS;
         const loadingButton = isRegenerate ? dom.regenerateBtn : dom.generateBtn;
+
+        if (prefersReducedMotion()) {
+            groupCreation = {
+                groups,
+                groupCount,
+                isRegenerate,
+                loadingButton,
+                frameId: null,
+                finishTimer: null
+            };
+            finishGroupCreation();
+            scrollToResults();
+            return;
+        }
+
+        const names = memberTools.attendingMembers(state.members)
+            .map((member) => memberTools.memberName(member))
+            .filter(Boolean);
+        const duration = SHUFFLE_DURATION_MS;
         const loadingLabel = isRegenerate ? "Mengacak ulang..." : "Mengacak nama...";
         const countText = `${names.length} nama`;
         const groupText = `${groupCount} kelompok`;
@@ -1288,7 +1762,6 @@
             ticks: 0,
             loadingButton,
             duration,
-            reduced,
             startTime: performance.now(),
             lastTickAt: -Infinity,
             tickGap: 95,
@@ -1305,6 +1778,7 @@
         dom.shuffleProgressBar.style.width = "0%";
 
         dom.shuffleStage.hidden = false;
+        dom.shuffleSkipBtn.disabled = false;
         dom.resultsEmpty.hidden = true;
         dom.groupsGrid.hidden = true;
         dom.resultStatus.hidden = true;
@@ -1318,8 +1792,8 @@
         setButtonLoading(loadingButton, true, loadingLabel);
 
         dom.shuffleStatus.textContent = isRegenerate
-            ? `Sedang mengacak ulang ${countText} menjadi ${groupText}. Mohon tunggu.`
-            : `Sedang mengacak ${countText} menjadi ${groupText}. Mohon tunggu.`;
+            ? `Sedang mengacak ulang ${countText} menjadi ${groupText}. Mohon tunggu atau tekan tombol Lewati animasi.`
+            : `Sedang mengacak ${countText} menjadi ${groupText}. Mohon tunggu atau tekan tombol Lewati animasi.`;
 
         scrollToResults();
 
@@ -1342,9 +1816,15 @@
         });
     }
 
-    function finishGroupCreation() {
+    function skipGroupCreation() {
+        if (!groupCreation) return;
+        finishGroupCreation({ skipped: true });
+    }
+
+    function finishGroupCreation(options) {
         const creation = groupCreation;
         if (!creation) return;
+        const skipped = Boolean(options && options.skipped);
 
         groupCreation = null;
         window.cancelAnimationFrame(creation.frameId);
@@ -1354,7 +1834,9 @@
         dom.shufflePercent.textContent = "100%";
         dom.shuffleStage.hidden = true;
         dom.shuffleLanes.replaceChildren();
-        dom.shuffleStatus.textContent = "";
+        dom.shuffleStatus.textContent = skipped
+            ? "Animasi dilewati. Kelompok sudah ditampilkan."
+            : "";
         dom.resultsSection.removeAttribute("aria-busy");
 
         unlockGroupingControls();
@@ -1363,7 +1845,8 @@
         const upsert = historyTools.upsert(state.history, state.activeSessionId, {
             members: state.members,
             groupCount: creation.groupCount,
-            groups: creation.groups
+            groups: creation.groups,
+            options: state.options
         });
 
         state.groupCount = creation.groupCount;
@@ -1373,9 +1856,18 @@
         editingGroupIndex = null;
         editingMemberIndex = null;
 
-        persist();
-        renderAll();
+        suppressGroupMemberAnimation = true;
+        try {
+            persist();
+            renderAll();
+        } finally {
+            suppressGroupMemberAnimation = false;
+        }
         revealGroupCards();
+
+        if (skipped) {
+            dom.resultsTitle.focus({ preventScroll: true });
+        }
 
         notify(
             creation.isRegenerate
@@ -1408,7 +1900,14 @@
             return;
         }
 
-        const countResult = grouping.validateGroupCount(dom.groupCountInput.value, state.members.length);
+        const attending = memberTools.attendingMembers(state.members);
+        if (attending.length === 0) {
+            const message = "Semua anggota ditandai tidak hadir. Tandai minimal satu anggota hadir untuk membuat kelompok.";
+            notify(message, "error");
+            return;
+        }
+
+        const countResult = grouping.validateGroupCount(dom.groupCountInput.value, attending.length);
         if (!countResult.ok) {
             showGroupError(countResult.message);
             notify(countResult.message, "error");
@@ -1419,15 +1918,38 @@
         const preservedNames = state.groups.length === groupCount
             ? state.groups.map((group) => group.name)
             : null;
+        const activeSession = historyTools.find(state.history, state.activeSessionId);
+        const willUpdateActive = Boolean(
+            activeSession && historyTools.sameRoster(activeSession, state.members, groupCount)
+        );
+        const attendingKeys = new Set(attending.map((member) => memberTools.nameKey(member)));
+        const previousHistory = state.history.filter((session) => (
+            !(willUpdateActive && session.id === state.activeSessionId)
+        ));
+        const pairCounts = grouping.generatePairCounts(previousHistory, attendingKeys);
+        const generationOptions = {
+            avoidRepeatedPairs: state.options.avoidRepeatedPairs === true,
+            rules: state.options.rules,
+            pairCounts,
+            leaders: state.options.leaders === true,
+            topics: state.options.topics === true
+        };
 
         let groups;
         try {
-            groups = grouping.createGroups(state.members, groupCount).map((group, index) => ({
+            groups = grouping.createGroups(attending, groupCount, generationOptions).map((group, index) => ({
                 ...group,
                 name: preservedNames ? preservedNames[index] : group.name
             }));
         } catch (error) {
-            notify(error.message || "Kelompok gagal dibuat.", "error");
+            const message = error && error.message ? error.message : "Kelompok gagal dibuat.";
+            if (/^Aturan/.test(message)) {
+                dom.advancedOptions.open = true;
+                showRuleError(message);
+                const focusTarget = dom.addRuleBtn.disabled ? dom.advancedOptions.querySelector("summary") : dom.addRuleBtn;
+                if (focusTarget) focusTarget.focus();
+            }
+            notify(message, "error");
             return;
         }
 
@@ -1445,6 +1967,35 @@
             notify("Semua kelompok disalin ke clipboard.", "success");
         } else {
             notify("Tidak dapat menyalin. Periksa izin clipboard di browser Anda.", "error");
+        }
+    }
+
+    async function shareAllResults() {
+        if (state.groups.length === 0) {
+            notify("Belum ada hasil untuk dibagikan.", "error");
+            return;
+        }
+
+        const result = await exporter.shareText(
+            exporter.formatAll(state.groups, getExportMeta()),
+            "DeTim | Hasil Kelompok"
+        );
+
+        if (result.ok) {
+            if (result.method === "share") {
+                notify("Hasil kelompok dibagikan.", "success");
+            } else {
+                notify(
+                    result.fallback
+                        ? "Berbagi tidak tersedia. Semua kelompok disalin ke clipboard."
+                        : "Semua kelompok disalin ke clipboard.",
+                    "success"
+                );
+            }
+        } else if (result.code === "cancelled") {
+            notify("Berbagi dibatalkan.", "info");
+        } else {
+            notify("Tidak dapat membagikan atau menyalin. Periksa izin clipboard di browser Anda.", "error");
         }
     }
 
@@ -1489,6 +2040,104 @@
         }
     }
 
+    function exportJsonData() {
+        if (groupCreation) return;
+
+        const content = storage.serialize(state);
+        if (!content) {
+            notify("Data DeTim tidak dapat diekspor karena strukturnya tidak valid.", "error");
+            return;
+        }
+
+        const result = exporter.downloadJson(content);
+        if (result.ok) {
+            notify(`Cadangan data ${result.filename} diunduh.`, "success");
+        } else {
+            notify("File JSON gagal dibuat. Coba lagi.", "error");
+        }
+    }
+
+    function readFileText(file) {
+        if (file && typeof file.text === "function") {
+            return file.text();
+        }
+
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(reader.error || new Error("read"));
+            reader.readAsText(file);
+        });
+    }
+
+    async function importJsonFile(file) {
+        if (!file || groupCreation) return;
+
+        if (file.size > MAX_IMPORT_FILE_SIZE) {
+            notify("Ukuran file JSON terlalu besar. Maksimal 5 MB.", "error");
+            return;
+        }
+
+        let text;
+        try {
+            text = await readFileText(file);
+        } catch (error) {
+            notify("File JSON tidak dapat dibaca. Coba pilih ulang file.", "error");
+            return;
+        }
+
+        const parsed = storage.parseImport(text);
+        if (!parsed.ok) {
+            notify(parsed.error, "error", { duration: 8000 });
+            return;
+        }
+
+        if (groupCreation) return;
+
+        const imported = parsed.data;
+        const memberCount = imported.members.length;
+        const historyCount = imported.history.length;
+        const summary = `${memberCount} anggota dan ${historyCount} sesi riwayat`;
+        const confirmed = await confirmAction({
+            title: "Impor data JSON?",
+            message: `Data saat ini akan ditimpa dengan cadangan berisi ${summary}, termasuk hasil kelompok, opsi lanjutan, dan tema. Tindakan ini tidak dapat dibatalkan.`,
+            confirmLabel: "Impor dan timpa",
+            tone: "danger"
+        });
+        if (!confirmed) {
+            notify("Impor data dibatalkan.", "info");
+            return;
+        }
+
+        state = imported;
+        editingMemberIndex = null;
+        editingGroupIndex = null;
+        dom.memberInput.value = "";
+        dom.memberGenderInput.value = "";
+        dom.printView.replaceChildren();
+        clearMemberError();
+        clearGroupError();
+        readWarning = null;
+        lastStorageCode = null;
+        storageIssue = null;
+        applyTheme(state.settings.theme);
+
+        const saved = persist();
+        suppressGroupMemberAnimation = true;
+        try {
+            renderAll();
+        } finally {
+            suppressGroupMemberAnimation = false;
+        }
+        revealGroupCards();
+
+        if (saved) {
+            notify(`Data JSON diimpor: ${summary}.`, "success");
+        } else {
+            notify("Data JSON dimuat di tampilan, tetapi gagal disimpan ke perangkat ini.", "warning");
+        }
+    }
+
     async function clearMembers() {
         if (state.members.length === 0) return;
 
@@ -1501,6 +2150,7 @@
 
         state.members = [];
         state.groupCount = 2;
+        normalizeStateOptions();
         editingMemberIndex = null;
         persist();
         renderAll();
@@ -1557,19 +2207,43 @@
 
         state.members = session.members.map((member) => memberTools.copyMember(member));
         state.groupCount = session.groupCount;
-        state.groups = session.groups.map((group) => ({
-            id: group.id,
-            name: group.name,
-            members: group.members.map((member) => memberTools.copyMember(member))
-        }));
+        state.options = grouping.normalizeOptions(session.options, state.members);
+        state.groups = session.groups.map((group) => {
+            const copy = {
+                id: group.id,
+                name: group.name,
+                members: group.members.map((member) => memberTools.copyMember(member))
+            };
+            if (typeof group.leader === "string" && group.leader.trim()) {
+                copy.leader = group.leader.trim();
+            }
+            if (typeof group.topic === "string" && group.topic.trim()) {
+                copy.topic = group.topic.trim();
+            }
+            return copy;
+        });
         state.activeSessionId = session.id;
+        const needsLeaderRepair = state.options.leaders && state.groups.some((group) => {
+            const leaderKey = typeof group.leader === "string" ? memberTools.nameKey(group.leader) : "";
+            return !leaderKey || !group.members.some((member) => memberTools.nameKey(member) === leaderKey);
+        });
+        if (needsLeaderRepair) {
+            state.groups = ensureGroupLeaders(state.groups);
+            syncActiveSessionGroups(state.groups);
+        }
         editingMemberIndex = null;
         editingGroupIndex = null;
         dom.memberInput.value = "";
         dom.memberGenderInput.value = "";
         clearMemberError();
         persist();
-        renderAll();
+        suppressGroupMemberAnimation = true;
+        try {
+            renderAll();
+        } finally {
+            suppressGroupMemberAnimation = false;
+        }
+        revealGroupCards();
         scrollToResults();
         notify(`${session.name} dibuka.`, "success");
     }
@@ -1577,7 +2251,7 @@
     async function resetSession() {
         const confirmed = await confirmAction({
             title: "Reset sesi saat ini?",
-            message: "Daftar anggota, hasil kelompok, dan jumlah kelompok akan dikosongkan. Riwayat dan tema tetap disimpan.",
+            message: "Daftar anggota, hasil kelompok, jumlah kelompok, dan opsi lanjutan akan dikosongkan. Riwayat dan tema tetap disimpan.",
             confirmLabel: "Reset sesi",
             tone: "primary"
         });
@@ -1587,6 +2261,7 @@
         state.groups = [];
         state.groupCount = 2;
         state.activeSessionId = null;
+        state.options = grouping.defaultOptions();
         editingMemberIndex = null;
         editingGroupIndex = null;
         dom.memberInput.value = "";
@@ -1631,6 +2306,359 @@
         }
     }
 
+    function getPresentationSteps(groups) {
+        const steps = [];
+        groups.forEach((group, groupIndex) => {
+            steps.push({ type: "group", groupIndex });
+            group.members.forEach((member, memberIndex) => {
+                steps.push({ type: "member", groupIndex, memberIndex });
+            });
+        });
+        return steps;
+    }
+
+    function buildPresentationGroup(group, groupIndex, animate) {
+        const card = createElement("article", `presentation-group${animate ? " is-entering" : ""}`);
+        card.dataset.groupIndex = String(groupIndex);
+
+        const head = createElement("header", "presentation-group__head");
+        head.appendChild(createElement("span", "group-index", String(groupIndex + 1).padStart(2, "0")));
+
+        const heading = createElement("div", "group-heading");
+        heading.appendChild(createElement("h3", "group-name", group.name));
+        const counts = genderSummary(group.members);
+        const countText = counts
+            ? `${memberLabel(group.members.length)} · ${counts}`
+            : memberLabel(group.members.length);
+        heading.appendChild(createElement("p", "group-count", countText));
+
+        const topicText = typeof group.topic === "string" ? group.topic.trim() : "";
+        if (topicText) {
+            const topic = createElement("p", "group-topic");
+            topic.appendChild(createElement("span", "group-topic__label", "Topik"));
+            topic.appendChild(createElement("span", "group-topic__text", topicText));
+            heading.appendChild(topic);
+        }
+        head.appendChild(heading);
+
+        const list = createElement("ol", "presentation-members");
+        list.setAttribute("aria-label", `Anggota ${group.name}`);
+        const empty = createElement(
+            "p",
+            "presentation-empty",
+            "Tekan Berikutnya atau tombol panah kanan untuk membuka anggota satu per satu."
+        );
+
+        card.append(head, empty, list);
+        dom.presentationStage.replaceChildren(card);
+    }
+
+    function createPresentationMember(group, memberIndex, animate) {
+        const member = group.members[memberIndex];
+        const item = createElement("li", `presentation-member${animate ? " is-entering" : ""}`);
+        item.dataset.memberIndex = String(memberIndex);
+
+        item.appendChild(createElement(
+            "span",
+            "presentation-member__index",
+            String(memberIndex + 1).padStart(2, "0")
+        ));
+        item.appendChild(createElement("span", "presentation-member__name", memberTools.memberName(member)));
+
+        const badges = createElement("span", "presentation-member__badges");
+        const leaderKey = typeof group.leader === "string" ? memberTools.nameKey(group.leader) : "";
+        const isLeader = Boolean(leaderKey) && memberTools.nameKey(member) === leaderKey;
+        if (isLeader) {
+            const leaderBadge = createElement("span", "leader-badge", "Ketua");
+            leaderBadge.title = "Ketua kelompok";
+            badges.appendChild(leaderBadge);
+        }
+        const badge = genderBadge(memberTools.memberGender(member));
+        if (badge) badges.appendChild(badge);
+        if (badges.childNodes.length > 0) item.appendChild(badges);
+
+        return item;
+    }
+
+    function triggerPresentationConfetti() {
+        if (!presentation || presentation.confettiFired) return;
+        presentation.confettiFired = true;
+        if (prefersReducedMotion()) return;
+
+        const palette = ["#930031", "#FFA500", "#FFF2A7", "#C93A63", "#F7D154"];
+        const fragment = document.createDocumentFragment();
+
+        for (let index = 0; index < CONFETTI_PIECE_COUNT; index += 1) {
+            const piece = createElement("span", `confetti-piece${index % 3 === 0 ? " confetti-piece--round" : ""}`);
+            const width = 6 + Math.random() * 6;
+            piece.style.left = `${8 + Math.random() * 84}%`;
+            piece.style.width = `${width}px`;
+            piece.style.height = `${width * (0.45 + Math.random() * 0.8)}px`;
+            piece.style.backgroundColor = palette[index % palette.length];
+            piece.style.setProperty("--confetti-drift", `${Math.round((Math.random() - 0.5) * 220)}px`);
+            piece.style.setProperty("--confetti-spin", `${Math.round(360 + Math.random() * 720)}deg`);
+            piece.style.setProperty("--confetti-delay", `${Math.round(Math.random() * 320)}ms`);
+            piece.style.setProperty("--confetti-duration", `${Math.round(1500 + Math.random() * 900)}ms`);
+            fragment.appendChild(piece);
+        }
+
+        dom.confettiLayer.replaceChildren(fragment);
+        presentation.confettiTimer = window.setTimeout(() => {
+            if (presentation) presentation.confettiTimer = 0;
+            dom.confettiLayer.replaceChildren();
+        }, 3400);
+    }
+
+    function renderPresentation(direction) {
+        if (!presentation) return;
+
+        const { steps, cursor } = presentation;
+        const step = steps[cursor];
+        const groups = state.groups;
+        const group = step ? groups[step.groupIndex] : null;
+        if (!step || !group) return;
+
+        const visibleCount = step.type === "member" ? step.memberIndex + 1 : 0;
+        const totalSteps = steps.length;
+        const atStart = cursor === 0;
+        const atEnd = cursor === totalSteps - 1;
+        const progress = Math.round(((cursor + 1) / totalSteps) * 100);
+
+        dom.presentationProgress.textContent = `Kelompok ${step.groupIndex + 1} dari ${groups.length} · ${visibleCount} dari ${group.members.length} anggota`;
+        dom.presentationProgressBar.style.width = `${progress}%`;
+
+        const focusedElement = document.activeElement;
+        dom.presentationPrevBtn.disabled = atStart;
+        dom.presentationNextBtn.disabled = atEnd;
+        if (
+            (atStart && focusedElement === dom.presentationPrevBtn)
+            || (atEnd && focusedElement === dom.presentationNextBtn)
+        ) {
+            dom.presentationTitle.focus({ preventScroll: true });
+        }
+
+        dom.presentationNextLabel.textContent = atEnd ? "Selesai" : "Berikutnya";
+        dom.presentationNextBtn.setAttribute(
+            "aria-label",
+            atEnd ? "Semua kelompok sudah terbuka" : "Buka berikutnya"
+        );
+
+        const animate = direction > 0 && !prefersReducedMotion();
+        if (presentation.renderedGroupIndex !== step.groupIndex) {
+            buildPresentationGroup(group, step.groupIndex, animate);
+            presentation.renderedGroupIndex = step.groupIndex;
+        }
+
+        const list = dom.presentationStage.querySelector(".presentation-members");
+        if (list) {
+            while (list.children.length > visibleCount) {
+                list.lastElementChild.remove();
+            }
+            for (let index = list.children.length; index < visibleCount; index += 1) {
+                const isNewest = index === visibleCount - 1;
+                list.appendChild(createPresentationMember(group, index, animate && isNewest));
+            }
+        }
+
+        const empty = dom.presentationStage.querySelector(".presentation-empty");
+        if (empty) empty.hidden = visibleCount > 0;
+
+        let message;
+        if (step.type === "group") {
+            const topicText = typeof group.topic === "string" ? group.topic.trim() : "";
+            message = `${group.name} dibuka. ${group.members.length} anggota${topicText ? `, topik ${topicText}` : ""}.`;
+        } else {
+            const member = group.members[step.memberIndex];
+            const leaderKey = typeof group.leader === "string" ? memberTools.nameKey(group.leader) : "";
+            const isLeader = Boolean(leaderKey) && memberTools.nameKey(member) === leaderKey;
+            message = `${memberTools.memberName(member)} ditampilkan${isLeader ? " sebagai ketua" : ""}. Anggota ${step.memberIndex + 1} dari ${group.members.length} di ${group.name}.`;
+        }
+        if (atEnd) message += " Semua kelompok sudah terbuka.";
+        dom.presentationStatus.textContent = message;
+
+        if (atEnd) triggerPresentationConfetti();
+    }
+
+    function goToPresentationStep(index, direction) {
+        if (!presentation) return;
+        const clamped = Math.min(Math.max(index, 0), presentation.steps.length - 1);
+        if (clamped === presentation.cursor) return;
+        const previous = presentation.cursor;
+        presentation.cursor = clamped;
+        renderPresentation(direction !== undefined ? direction : (clamped > previous ? 1 : -1));
+    }
+
+    function movePresentation(delta) {
+        if (!presentation) return;
+        goToPresentationStep(presentation.cursor + delta, delta > 0 ? 1 : -1);
+    }
+
+    function openPresentation() {
+        if (groupCreation) return;
+        if (state.groups.length === 0) {
+            notify("Belum ada kelompok untuk dipresentasikan.", "error");
+            return;
+        }
+        if (presentation) return;
+
+        const steps = getPresentationSteps(state.groups);
+        if (steps.length === 0) return;
+
+        presentation = {
+            steps,
+            cursor: 0,
+            renderedGroupIndex: -1,
+            confettiFired: false,
+            confettiTimer: 0,
+            previousFocus: document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+                ? document.activeElement
+                : dom.presentBtn
+        };
+
+        dom.presentationStage.replaceChildren();
+        dom.confettiLayer.replaceChildren();
+        dom.presentationDialog.returnValue = "";
+
+        const canModal = typeof dom.presentationDialog.showModal === "function";
+        if (canModal) {
+            if (!dom.presentationDialog.open) dom.presentationDialog.showModal();
+        } else {
+            dom.presentationDialog.setAttribute("open", "");
+        }
+
+        renderPresentation(0);
+        dom.presentationTitle.focus({ preventScroll: true });
+    }
+
+    function handlePresentationClosed() {
+        if (!presentation) return;
+
+        const previousFocus = presentation.previousFocus;
+        window.clearTimeout(presentation.confettiTimer);
+        presentation = null;
+
+        dom.presentationStage.replaceChildren();
+        dom.confettiLayer.replaceChildren();
+        dom.presentationStatus.textContent = "";
+        dom.presentationDialog.removeAttribute("open");
+
+        if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") {
+            previousFocus.focus({ preventScroll: true });
+        } else if (dom.presentBtn && dom.presentBtn.isConnected && !dom.presentBtn.disabled) {
+            dom.presentBtn.focus({ preventScroll: true });
+        }
+    }
+
+    function closePresentation() {
+        if (!presentation) return;
+        const dialog = dom.presentationDialog;
+
+        if (typeof dialog.close === "function") {
+            if (dialog.open) dialog.close();
+            handlePresentationClosed();
+        } else {
+            dialog.removeAttribute("open");
+            handlePresentationClosed();
+        }
+    }
+
+    function handlePresentationKeydown(event) {
+        if (!presentation) return;
+
+        if (event.key === "ArrowRight" || event.key === "PageDown") {
+            event.preventDefault();
+            movePresentation(1);
+        } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
+            event.preventDefault();
+            movePresentation(-1);
+        } else if (event.key === "Home") {
+            event.preventDefault();
+            goToPresentationStep(0, -1);
+        } else if (event.key === "End") {
+            event.preventDefault();
+            goToPresentationStep(presentation.steps.length - 1, 1);
+        } else if (event.key === "Escape") {
+            event.preventDefault();
+            closePresentation();
+        }
+    }
+
+    function handlePresentationDialogClick(event) {
+        if (event.target === dom.presentationDialog) closePresentation();
+    }
+
+    function registerServiceWorker() {
+        if (!("serviceWorker" in navigator)) return;
+        const protocol = window.location && window.location.protocol;
+        if (protocol !== "http:" && protocol !== "https:") return;
+
+        const register = () => {
+            try {
+                navigator.serviceWorker.register("./sw.js").catch(() => {});
+            } catch (error) {
+                // Mode offline tidak tersedia di browser ini; aplikasi tetap berjalan normal.
+            }
+        };
+
+        if (document.readyState === "complete") {
+            register();
+        } else {
+            window.addEventListener("load", register, { once: true });
+        }
+    }
+
+    function handleOptionToggle() {
+        state.options = grouping.normalizeOptions({
+            ...state.options,
+            avoidRepeatedPairs: dom.avoidPairsOption.checked,
+            leaders: dom.leaderOption.checked,
+            topics: dom.topicOption.checked
+        }, state.members);
+        clearRuleError();
+        persist();
+        updateResultStaleness();
+    }
+
+    function handleAddRule() {
+        clearRuleError();
+        const result = grouping.addRule(
+            state.options.rules,
+            dom.ruleKind.value,
+            dom.ruleMemberA.value,
+            dom.ruleMemberB.value,
+            state.members
+        );
+
+        if (!result.ok) {
+            showRuleError(result.message);
+            return;
+        }
+
+        state.options = grouping.normalizeOptions({ ...state.options, rules: result.rules }, state.members);
+        persist();
+        renderAdvancedOptions();
+        updateResultStaleness();
+        dom.rulesStatus.textContent = "Aturan pasangan ditambahkan.";
+    }
+
+    function handleRemoveRule(kind, index) {
+        const nextRules = grouping.removeRule(state.options.rules, kind, index);
+        state.options = grouping.normalizeOptions({ ...state.options, rules: nextRules }, state.members);
+        persist();
+        renderAdvancedOptions();
+        updateResultStaleness();
+        dom.rulesStatus.textContent = "Aturan pasangan dihapus.";
+
+        const focusTarget = dom.addRuleBtn.disabled ? dom.advancedOptions.querySelector("summary") : dom.addRuleBtn;
+        if (focusTarget) focusTarget.focus();
+    }
+
+    function handleRulesClick(event) {
+        const button = event.target.closest("button[data-rule-kind]");
+        if (!button || !dom.rulesList.contains(button)) return;
+        handleRemoveRule(button.dataset.ruleKind, Number(button.dataset.ruleIndex));
+    }
+
     function handleMembersClick(event) {
         const button = event.target.closest("[data-action]");
         if (!button || !dom.membersList.contains(button)) return;
@@ -1641,6 +2669,8 @@
         if (action === "edit-member") {
             editingMemberIndex = index;
             renderMembers();
+        } else if (action === "toggle-absent") {
+            toggleMemberAbsent(index);
         } else if (action === "cancel-edit-member") {
             editingMemberIndex = null;
             renderMembers();
@@ -2127,6 +3157,15 @@
         dom.decreaseGroups.addEventListener("click", () => stepGroupCount(-1));
         dom.increaseGroups.addEventListener("click", () => stepGroupCount(1));
 
+        dom.avoidPairsOption.addEventListener("change", handleOptionToggle);
+        dom.leaderOption.addEventListener("change", handleOptionToggle);
+        dom.topicOption.addEventListener("change", handleOptionToggle);
+        dom.addRuleBtn.addEventListener("click", handleAddRule);
+        dom.rulesList.addEventListener("click", handleRulesClick);
+        [dom.ruleMemberA, dom.ruleMemberB, dom.ruleKind].forEach((select) => {
+            select.addEventListener("change", clearRuleError);
+        });
+
         dom.membersList.addEventListener("click", handleMembersClick);
         dom.membersList.addEventListener("submit", handleMembersSubmit);
         dom.membersList.addEventListener("keydown", handleInlineKeydown);
@@ -2143,7 +3182,14 @@
         dom.groupsGrid.addEventListener("pointerdown", handleGroupsPointerDown);
 
         dom.regenerateBtn.addEventListener("click", () => generateGroups(true));
+        dom.shuffleSkipBtn.addEventListener("click", skipGroupCreation);
+        document.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape" || !groupCreation) return;
+            event.preventDefault();
+            skipGroupCreation();
+        });
         dom.copyAllBtn.addEventListener("click", copyAllResults);
+        dom.shareBtn.addEventListener("click", shareAllResults);
         dom.downloadBtn.addEventListener("click", downloadResults);
         dom.printBtn.addEventListener("click", printResults);
         dom.refreshStaleBtn.addEventListener("click", () => generateGroups(true));
@@ -2152,7 +3198,29 @@
         dom.clearHistoryBtn.addEventListener("click", clearHistory);
 
         dom.resetSessionBtn.addEventListener("click", resetSession);
+        dom.exportJsonBtn.addEventListener("click", exportJsonData);
+        dom.importJsonBtn.addEventListener("click", () => {
+            if (groupCreation) return;
+            dom.importJsonInput.value = "";
+            dom.importJsonInput.click();
+        });
+        dom.importJsonInput.addEventListener("change", () => {
+            const file = dom.importJsonInput.files && dom.importJsonInput.files[0];
+            if (file) importJsonFile(file);
+        });
         dom.deleteAllBtn.addEventListener("click", deleteAllData);
+
+        dom.presentBtn.addEventListener("click", openPresentation);
+        dom.presentationPrevBtn.addEventListener("click", () => movePresentation(-1));
+        dom.presentationNextBtn.addEventListener("click", () => movePresentation(1));
+        dom.presentationCloseBtn.addEventListener("click", closePresentation);
+        document.addEventListener("keydown", handlePresentationKeydown);
+        dom.presentationDialog.addEventListener("click", handlePresentationDialogClick);
+        dom.presentationDialog.addEventListener("cancel", (event) => {
+            event.preventDefault();
+            closePresentation();
+        });
+        dom.presentationDialog.addEventListener("close", handlePresentationClosed);
     }
 
     function init() {
@@ -2165,10 +3233,12 @@
         }
 
         state = restored.data;
+        state.options = grouping.normalizeOptions(state.options, state.members);
         normalizeGroupCount();
         applyTheme(state.settings.theme);
         bindEvents();
         renderAll();
+        registerServiceWorker();
     }
 
     init();

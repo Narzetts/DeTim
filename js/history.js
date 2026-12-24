@@ -56,16 +56,43 @@
     }
 
     function cloneGroups(groups) {
-        return groups.map((group) => ({
-            id: group.id,
-            name: group.name,
-            members: group.members.map(cloneMember)
-        }));
+        return groups.map((group) => {
+            const copy = {
+                id: group.id,
+                name: group.name,
+                members: group.members.map(cloneMember)
+            };
+            if (typeof group.leader === "string" && group.leader.trim()) {
+                copy.leader = group.leader.trim();
+            }
+            if (typeof group.topic === "string" && group.topic.trim()) {
+                copy.topic = group.topic.trim();
+            }
+            return copy;
+        });
+    }
+
+    function cloneOptions(options) {
+        const raw = options && typeof options === "object" ? options : {};
+        const clonePairs = (list) => (Array.isArray(list) ? list : [])
+            .filter((entry) => Array.isArray(entry) && entry.length === 2)
+            .map(([a, b]) => [String(a), String(b)]);
+
+        return {
+            avoidRepeatedPairs: raw.avoidRepeatedPairs === true,
+            leaders: raw.leaders === true,
+            topics: raw.topics === true,
+            rules: {
+                together: clonePairs(raw.rules && raw.rules.together),
+                separate: clonePairs(raw.rules && raw.rules.separate)
+            }
+        };
     }
 
     function rosterKey(member) {
         const members = window.DeTim.members;
-        return `${members.nameKey(member)}\u0000${members.memberGender(member)}`;
+        const absent = members.isAbsent(member) ? "1" : "0";
+        return `${members.nameKey(member)}\u0000${members.memberGender(member)}\u0000${absent}`;
     }
 
     function sameRoster(session, members, groupCount) {
@@ -78,7 +105,7 @@
         return current.every((key, index) => key === stored[index]);
     }
 
-    function createSession(members, groupCount, groups, date) {
+    function createSession(members, groupCount, groups, date, options) {
         const created = parseDate(date) || new Date();
         const iso = created.toISOString();
 
@@ -89,7 +116,8 @@
             updatedAt: iso,
             members: members.map(cloneMember),
             groupCount,
-            groups: cloneGroups(groups)
+            groups: cloneGroups(groups),
+            options: cloneOptions(options)
         };
     }
 
@@ -103,7 +131,8 @@
                 updatedAt: new Date().toISOString(),
                 members: payload.members.map(cloneMember),
                 groupCount: payload.groupCount,
-                groups: cloneGroups(payload.groups)
+                groups: cloneGroups(payload.groups),
+                options: cloneOptions(payload.options !== undefined ? payload.options : sessions[activeIndex].options)
             };
 
             const next = [...sessions];
@@ -114,7 +143,9 @@
         const session = createSession(
             payload.members,
             payload.groupCount,
-            payload.groups
+            payload.groups,
+            undefined,
+            payload.options
         );
 
         const max = window.DeTim.storage.MAX_HISTORY;

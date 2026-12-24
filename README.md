@@ -36,29 +36,55 @@ DeTim membagi daftar nama menjadi beberapa kelompok tugas secara acak dan seimba
 - Deteksi nama ganda tanpa membedakan huruf besar dan kecil.
 - Tambah, ubah, hapus, dan bersihkan anggota.
 - Penghapusan anggota dapat diurungkan lewat notifikasi.
+- Tanda **tidak hadir** per anggota. Anggota tetap tersimpan di daftar, tidak dihapus, dan tidak ikut dibagi saat kelompok dibuat.
 
 ### Pembagian kelompok
 
 - Validasi jumlah kelompok: minimal 1, maksimal sama dengan jumlah anggota, dan hanya bilangan bulat.
 - Estimasi otomatis isi setiap kelompok sebelum pembagian dibuat.
-- Animasi pengacakan nama dan indikator loading saat kelompok dibuat atau diacak ulang, dengan durasi singkat dan tanpa goyangan saat `prefers-reduced-motion` aktif.
+- Animasi pengacakan nama dan indikator loading saat kelompok dibuat atau diacak ulang, dengan durasi singkat. Animasi dapat dilewati lewat tombol **Lewati animasi** atau tombol Escape, lalu fokus berpindah ke judul hasil.
 - Pengacakan Fisher-Yates dengan pembagian seimbang. Selisih jumlah anggota antar kelompok maksimal satu.
-- Setiap anggota muncul tepat satu kali. Tidak ada anggota yang hilang atau terduplikasi.
+- Setiap anggota yang hadir muncul tepat satu kali. Tidak ada anggota yang hilang atau terduplikasi.
+- Kartu kelompok muncul bergiliran dengan animasi ringan setelah pembagian dibuat atau sesi riwayat dibuka.
+- Penambahan, penghapusan, dan perpindahan anggota dianimasikan halus tanpa menggeser fokus pengguna. Semua animasi dinonaktifkan saat `prefers-reduced-motion` aktif.
 - Nama kelompok kustom dipertahankan saat acak ulang bila jumlah kelompok tetap sama.
 - Anggota dapat dipindahkan antarkelompok atau diurutkan ulang dengan seret dan lepas (drag & drop), termasuk lewat ikon titik di layar sentuh.
 - Pengguna keyboard dapat memfokuskan nama lalu memakai tombol panah untuk memindahkan anggota antar kelompok atau mengubah urutannya. Setiap kelompok selalu menyisakan minimal satu anggota.
 - Peringatan jelas ketika daftar anggota atau jumlah kelompok berubah setelah hasil dibuat.
 
+### Opsi lanjutan
+
+Panel lipat **Opsi lanjutan** tersedia di bawah pengaturan jumlah kelompok. Pilihan di dalamnya tersimpan bersama data dan disalin ke setiap sesi riwayat:
+
+- **Hindari pasangan berulang** memakai riwayat sesi lain untuk meminimalkan pasangan yang pernah sekelompok. Aturan bersama/terpisah dan keseimbangan tetap diprioritaskan.
+- **Aturan "harus bersama" dan "jangan sekelompok"** dapat ditambah dan dihapus untuk anggota yang hadir. Aturan ganda, bentrok, atau tidak masuk akal ditolak dengan pesan langsung. Jika aturan mustahil dipenuhi saat kelompok dibuat, panel terbuka dan pesan penyebabnya ditampilkan tanpa menghasilkan kelompok.
+- **Ketua kelompok acak** memilih satu ketua per kelompok dengan label **Ketua**. Ketua tersimpan di riwayat dan ikut tercantum saat menyalin, membagikan, atau mencetak hasil.
+- **Topik tugas acak** memilih topik untuk setiap kelompok dari kumpulan topik bawaan. Topik disimpan bersama hasil kelompok dan ikut tercantum di kartu, salinan, berbagi, unduhan TXT, serta cetakan.
+
+### Mode presentasi
+
+- Tombol **Mode presentasi** di bagian hasil membuka dialog presentasi yang menampilkan kelompok satu per satu, lalu membuka anggota kelompok tersebut satu per satu.
+- Navigasi memakai tombol **Sebelumnya** dan **Berikutnya**, tombol panah kiri/kanan, PageUp/PageDown, Home/End, serta Escape untuk menutup. Fokus dikembalikan ke tombol pemicu setelah dialog ditutup.
+- Setelah semua kelompok dan anggotanya terbuka, konfeti ringan ditampilkan sekali. Konfeti dan animasi lain nonaktif saat `prefers-reduced-motion` aktif.
+
 ### Ekspor dan berbagi
 
 - Salin semua hasil atau salin satu kelompok saja.
+- Bagikan semua hasil sebagai teks rapi melalui Web Share API; bila berbagi tidak tersedia, hasil disalin otomatis ke clipboard (tombol **Bagikan**).
 - Unduh hasil sebagai TXT.
 - Cetak atau simpan sebagai PDF melalui dialog cetak browser.
+- Ekspor seluruh data (anggota, hasil, riwayat, opsi lanjutan, dan tema) sebagai cadangan JSON, lalu impor kembali kapan saja. Sebelum menimpa data saat ini, DeTim memvalidasi isi berkas dan meminta konfirmasi.
+
+### Mode offline (PWA)
+
+- DeTim dapat dipasang sebagai aplikasi web (PWA) dan dibuka kembali saat offline setelah kunjungan pertama.
+- Web App Manifest, ikon, dan service worker disediakan tanpa pustaka eksternal. Service worker hanya didaftarkan pada protokol HTTP/HTTPS, bukan saat dibuka langsung sebagai `file://`.
 
 ### Riwayat dan pengelolaan data
 
 - Riwayat maksimal 20 sesi. Sesi dapat dibuka kembali, dihapus satu per satu, atau dibersihkan seluruhnya.
 - Reset sesi dan hapus semua data, masing-masing dengan konfirmasi.
+- Cadangan JSON dapat diimpor untuk memulihkan data, dengan konfirmasi sebelum menimpa data yang ada.
 - Mode gelap yang tersimpan dan diterapkan ke seluruh komponen.
 - Tata letak responsif dari lebar 320 piksel hingga desktop.
 - Penanganan penyimpanan lokal yang tidak tersedia, penuh, atau berisi data rusak.
@@ -197,6 +223,17 @@ npx serve .
 
 Server lokal hanya menyajikan berkas statis. Tidak ada backend aplikasi.
 
+### Mode offline (PWA)
+
+Untuk mencoba mode offline dan pemasangan PWA, jalankan aplikasi lewat server lokal di `http://localhost` (atau HTTPS). Setelah halaman pertama selesai dimuat, service worker menyimpan semua berkas aplikasi ke cache browser.
+
+1. Buka `http://localhost:8000` di browser desktop atau ponsel.
+2. Muat ulang sekali agar service worker aktif, lalu hentikan server atau pilih mode **Offline** di DevTools.
+3. Muat ulang halaman. DeTim tetap terbuka dan dapat dipakai; data tetap tersimpan di LocalStorage perangkat.
+4. Di browser yang mendukung, gunakan menu **Install app** / **Tambahkan ke layar utama** untuk memasang DeTim.
+
+Pembukaan langsung lewat `file://` tidak mendaftarkan service worker, sehingga mode offline tidak tersedia pada cara tersebut. Aplikasi tetap berfungsi normal tanpa service worker.
+
 ## Cara Menggunakan
 
 1. Tempel atau ketik daftar nama di kolom input, satu nama per baris.
@@ -204,11 +241,14 @@ Server lokal hanya menyajikan berkas statis. Tidak ada backend aplikasi.
 3. Periksa daftar anggota. Gunakan tombol pensil untuk mengubah nama dan tombol hapus untuk membuang anggota.
 4. Tentukan jumlah kelompok. Angka harus bulat dan tidak melebihi jumlah anggota.
 5. Klik **Buat kelompok**. Hasil muncul sebagai kartu kelompok yang dapat disalin atau dicetak.
-6. Untuk mengubah anggota kelompok, seret nama ke kelompok lain atau ke posisi lain di kelompok yang sama. Di layar sentuh, seret ikon titik di kiri nama. Pengguna keyboard dapat memfokuskan nama lalu memakai tombol panah: kiri/kanan memindahkan ke kelompok sebelah, atas/bawah mengubah urutan. Perpindahan dapat diurungkan lewat notifikasi.
-7. Gunakan **Acak ulang** untuk susunan baru. Bila jumlah kelompok sama, nama kelompok yang sudah diubah tetap dipertahankan.
-8. Buka bagian **Riwayat** untuk menampilkan kembali sesi sebelumnya.
-9. Gunakan **Salin semua**, **Unduh TXT**, atau **Cetak** pada bagian hasil. Untuk PDF, pilih **Save as PDF** di dialog cetak browser.
-10. Gunakan **Reset sesi** untuk mengosongkan anggota dan hasil tanpa menghapus riwayat. Gunakan **Hapus semua data** untuk menghapus seluruh data DeTim, termasuk tema.
+6. Buka **Opsi lanjutan** bila perlu, lalu aktifkan **Hindari pasangan berulang**, **Ketua kelompok acak**, **Topik tugas acak**, atau tambahkan aturan **harus bersama** / **jangan sekelompok**. Opsi topik, ketua, dan aturan ikut tersimpan serta disalin ke riwayat.
+7. Untuk mengubah anggota kelompok, seret nama ke kelompok lain atau ke posisi lain di kelompok yang sama. Di layar sentuh, seret ikon titik di kiri nama. Pengguna keyboard dapat memfokuskan nama lalu memakai tombol panah: kiri/kanan memindahkan ke kelompok sebelah, atas/bawah mengubah urutan. Perpindahan dapat diurungkan lewat notifikasi.
+8. Gunakan **Acak ulang** untuk susunan baru. Bila jumlah kelompok sama, nama kelompok yang sudah diubah tetap dipertahankan.
+9. Klik **Mode presentasi** untuk membuka kelompok dan anggotanya satu per satu. Gunakan tombol **Berikutnya**/**Sebelumnya** atau tombol panah, PageUp/PageDown, Home/End, dan Escape untuk menutup.
+10. Buka bagian **Riwayat** untuk menampilkan kembali sesi sebelumnya.
+11. Gunakan **Salin semua**, **Bagikan**, **Unduh TXT**, atau **Cetak** pada bagian hasil. Untuk PDF, pilih **Save as PDF** di dialog cetak browser.
+12. Di panel pengelolaan data, gunakan **Ekspor JSON** untuk mengunduh cadangan, atau **Impor JSON** untuk memulihkan cadangan. Impor yang valid meminta konfirmasi sebelum menimpa data saat ini.
+13. Gunakan **Reset sesi** untuk mengosongkan anggota dan hasil tanpa menghapus riwayat. Gunakan **Hapus semua data** untuk menghapus seluruh data DeTim, termasuk tema.
 
 Jika daftar anggota atau jumlah kelompok diubah setelah hasil dibuat, DeTim menandai hasil lama sebagai kedaluwarsa. Hasil lama tidak ditampilkan sebagai hasil terbaru. Klik **Acak ulang dengan data terbaru** untuk membuat susunan baru.
 
@@ -221,9 +261,13 @@ Nama yang masih berada di kolom input dan belum ditambahkan akan menghalangi pem
 | **Salin semua** | Menyalin seluruh kelompok dalam format teks yang mudah dibaca. Catatan hasil kedaluwarsa ikut disertakan bila relevan. |
 | **Salin** pada kartu | Menyalin satu kelompok saja. |
 | **Unduh TXT** | Menghasilkan berkas bernama `DeTim-Hasil-Kelompok-YYYY-MM-DD.txt`. |
-| **Cetak** | Menampilkan lembar cetak khusus berisi nama kelompok, semua anggota, tanggal, dan keterangan hasil kedaluwarsa bila ada. Navigasi, formulir, tombol, dan dekorasi layar tidak ikut tercetak. |
+| **Cetak** | Menampilkan lembar cetak khusus berisi nama kelompok, ketua, topik, semua anggota, tanggal, dan keterangan hasil kedaluwarsa bila ada. Navigasi, formulir, tombol, dan dekorasi layar tidak ikut tercetak. |
+| **Ekspor JSON** | Mengunduh seluruh data aplikasi sebagai `DeTim-Data-YYYY-MM-DD.json`. |
+| **Impor JSON** | Membaca dan memvalidasi berkas cadangan DeTim (maksimal 5 MB), meminta konfirmasi, lalu mengganti seluruh data saat ini. |
 
 Dialog cetak browser dapat dipakai untuk menyimpan hasil sebagai PDF tanpa pustaka tambahan.
+
+Ketua kelompok, topik tugas, dan aturan pasangan yang tersimpan ikut tercantum pada salinan, berbagi, unduhan TXT, dan cetakan. Berkas impor harus berupa cadangan JSON DeTim versi 1 atau 2. Berkas rusak, versi tidak didukung, atau struktur data yang tidak valid ditolak dengan pesan yang jelas tanpa mengubah data saat ini.
 
 ## Penyimpanan Lokal
 
@@ -233,33 +277,48 @@ DeTim memakai satu kunci LocalStorage:
 detim_app_data
 ```
 
-Data disimpan sebagai JSON berversi. Perubahan anggota, hasil, riwayat, dan tema disimpan otomatis bila penyimpanan tersedia.
+Data disimpan sebagai JSON berversi (versi 2). Perubahan anggota, hasil, riwayat, opsi lanjutan, dan tema disimpan otomatis bila penyimpanan tersedia. Data versi 1 dari rilis lama tetap dibaca dan dimigrasikan otomatis.
 
 Contoh struktur ringkas:
 
 ```json
 {
-  "version": 1,
-  "members": ["Dennis Naufal Orlando", "Andi Saputra", "Budi Santoso"],
-  "groupCount": 2,
+  "version": 2,
+  "members": [
+    { "name": "Dennis Naufal Orlando", "gender": "male" },
+    { "name": "Andi Saputra", "gender": "" },
+    { "name": "Budi Santoso", "gender": "male", "absent": true }
+  ],
+  "groupCount": 1,
   "groups": [
     {
-      "id": "group-1",
+      "id": "g1",
       "name": "Kelompok 1",
-      "members": ["Dennis Naufal Orlando", "Budi Santoso"]
+      "leader": "Dennis Naufal Orlando",
+      "topic": "Literasi keuangan",
+      "members": [{ "name": "Dennis Naufal Orlando", "gender": "male" }]
     }
   ],
   "history": [],
   "activeSessionId": null,
+  "options": {
+    "avoidRepeatedPairs": false,
+    "leaders": true,
+    "topics": true,
+    "rules": {
+      "together": [],
+      "separate": []
+    }
+  },
   "settings": {
     "theme": "light"
   }
 }
 ```
 
-`activeSessionId` menunjuk sesi riwayat yang sedang ditampilkan. Data riwayat menyimpan id sesi, nama sesi, tanggal, daftar anggota, jumlah kelompok, dan hasil kelompok. Riwayat dibatasi 20 sesi dan sesi tertua dibuang saat batas terlampaui.
+`activeSessionId` menunjuk sesi riwayat yang sedang ditampilkan. Data riwayat menyimpan id sesi, nama sesi, tanggal, daftar anggota, jumlah kelompok, hasil kelompok, dan salinan opsi lanjutan. `leader` dan `topic` bersifat opsional; keduanya hanya muncul bila fitur ketua atau topik aktif saat kelompok dibuat. Riwayat dibatasi 20 sesi dan sesi tertua dibuang saat batas terlampaui.
 
-Data hanya tersimpan di profil browser perangkat tersebut. Menghapus data situs dari browser juga menghapus data DeTim. Tidak ada sinkronisasi antarperangkat.
+Data hanya tersimpan di profil browser perangkat tersebut. Menghapus data situs dari browser juga menghapus data DeTim. Tidak ada sinkronisasi antarperangkat. Gunakan **Ekspor JSON** untuk membuat cadangan dan **Impor JSON** untuk memulihkannya di perangkat atau browser lain. Isi berkas cadangan sama dengan struktur di atas; impor memvalidasi versi 1/2, tipe data, serta membuang entri yang tidak valid, lalu meminta konfirmasi sebelum menimpa data saat ini. Ukuran berkas impor dibatasi 5 MB.
 
 Jika JSON rusak atau strukturnya tidak dikenali, DeTim memulai dari keadaan kosong, menampilkan peringatan, dan tidak menimpa data lama sampai pengguna melakukan perubahan. Jika penyimpanan tidak tersedia, aplikasi tetap dapat dipakai selama tab terbuka dengan peringatan yang jelas. Jika kuota penyimpanan penuh, perubahan tetap ada di tab tersebut dan pengguna diminta menghapus sebagian riwayat.
 
@@ -270,8 +329,10 @@ Jika JSON rusak atau strukturnya tidak dikenali, DeTim memulai dari keadaan koso
 - JavaScript ES6+ tanpa framework, dibagi ke beberapa modul dengan namespace `window.DeTim`.
 - LocalStorage untuk data aplikasi.
 - Clipboard API dengan fallback `document.execCommand("copy")`.
-- Blob dan object URL untuk unduhan TXT.
+- Web Share API dengan fallback salin ke clipboard.
+- Blob dan object URL untuk unduhan TXT dan JSON; File API untuk membaca berkas impor.
 - Browser Print API untuk cetak dan simpan sebagai PDF.
+- Web App Manifest, ikon PNG, dan Service Worker untuk pemasangan PWA dan mode offline.
 
 Tidak ada React, Vue, Angular, Next.js, backend, database, autentikasi, proses build, atau dependensi runtime eksternal.
 
@@ -282,6 +343,8 @@ Font Inter disematkan sebagai data URI di `css/fonts.css`. Berkas sumber `assets
 ```text
 DeTim/
 ├── index.html
+├── manifest.webmanifest          (manifest PWA)
+├── sw.js                         (service worker offline)
 ├── README.md
 ├── assets/
 │   ├── brand/
@@ -293,19 +356,23 @@ DeTim/
 │   └── icons/
 │       ├── apple-touch-icon.png
 │       ├── favicon-32.png
-│       └── favicon.svg
+│       ├── favicon.svg
+│       ├── icon-192.png
+│       ├── icon-512.png
+│       ├── icon-maskable-192.png
+│       └── icon-maskable-512.png
 ├── css/
 │   ├── fonts.css                (font Inter tersemat)
 │   ├── style.css                (token warna, tipografi, layout dasar)
-│   ├── components.css           (komponen, dialog, toast, tampilan cetak)
+│   ├── components.css           (komponen, dialog, presentasi, toast, tampilan cetak)
 │   └── responsive.css           (breakpoint, target sentuh, reduced motion)
 ├── js/
-│   ├── storage.js               (LocalStorage, validasi, restore)
-│   ├── grouping.js              (Fisher-Yates, pembagian, validasi jumlah)
+│   ├── storage.js               (LocalStorage, validasi, ekspor/impor, restore)
+│   ├── grouping.js              (Fisher-Yates, pembagian, aturan, ketua dan topik acak)
 │   ├── members.js               (normalisasi nama, duplikat, edit, hapus)
 │   ├── history.js               (sesi, tanggal, upsert, hapus)
-│   ├── export.js                (clipboard, TXT, tampilan cetak)
-│   └── app.js                   (inisialisasi, render, event, tema)
+│   ├── export.js                (clipboard, berbagi, TXT, JSON, tampilan cetak)
+│   └── app.js                   (inisialisasi, render, presentasi, PWA, event, tema)
 ├── Screenshot/
 │   ├── 01-halaman-awal.png
 │   ├── ...                      (26 tangkapan layar)
@@ -325,7 +392,7 @@ Tes logika inti dapat dijalankan dengan Node.js 20 atau lebih baru:
 node tests/core.test.cjs
 ```
 
-Saat ini: **29 passed, 0 failed**.
+Saat ini: **52 passed, 0 failed**.
 
 Tes tersebut mencakup:
 
@@ -333,11 +400,16 @@ Tes tersebut mencakup:
 - pemindahan anggota antarkelompok dan pengurutan ulang tanpa mengosongkan kelompok,
 - validasi jumlah kelompok,
 - normalisasi nama dan deteksi duplikat,
-- edit dan hapus anggota,
+- edit dan hapus anggota, termasuk penanda tidak hadir yang tetap tersimpan,
 - pembuatan, pembaruan, pembatasan 20 sesi, dan penghapusan riwayat,
-- validasi data LocalStorage, data rusak, kuota penuh, dan penyimpanan tidak tersedia.
+- validasi data LocalStorage, data rusak, kuota penuh, dan penyimpanan tidak tersedia,
+- opsi lanjutan: aturan bersama/terpisah, penolakan aturan bentrok dan mustahil, penghindaran pasangan berulang berdasarkan riwayat, ketua kelompok acak, topik tugas acak, serta kompatibilitas data lama,
+- ekspor/impor JSON: serialisasi, validasi berkas rusak, versi salah, tipe data salah, data kosong tidak valid, dan kompatibilitas topik/ketua,
+- struktur HTML untuk panel opsi, tombol JSON, dialog presentasi, serta kelengkapan manifest PWA dan daftar precache service worker.
 
 QA V1.0 juga menjalankan 39 skenario browser dengan Playwright dan Microsoft Edge. Cakupannya meliputi input massal, validasi, pembagian seimbang, acak ulang, nama kelompok kustom, edit dan hapus, undo, persistensi setelah reload, mode gelap, clipboard, unduhan TXT, cetak dan PDF, riwayat, reset, hapus semua data, data kedaluwarsa, penyimpanan rusak, kuota penuh, penyimpanan tidak tersedia, keamanan rendering, keyboard, serta tata letak responsif. Tidak ada error konsol atau error halaman pada pengujian HTTP maupun pembukaan langsung sebagai berkas lokal.
+
+Pengujian browser Tahap 3 mencakup topik acak, ekspor dan impor JSON (termasuk konfirmasi, pembatalan, berkas tidak valid, dan ukuran berlebih), mode presentasi dengan keyboard dan pengembalian fokus, konfeti setelah semua kelompok terbuka, `prefers-reduced-motion`, tata letak ponsel 390×844, serta pendaftaran service worker dan pemuatan ulang saat offline melalui server lokal.
 
 ## Tema dan Aksesibilitas
 
@@ -346,10 +418,11 @@ QA V1.0 juga menjalankan 39 skenario browser dengan Playwright dan Microsoft Edg
 - Warna mode gelap memakai token terpisah, bukan pembalikan warna otomatis.
 - Semua tombol memiliki label yang jelas, termasuk tombol ikon.
 - Navigasi keyboard didukung, termasuk skip link, fokus yang terlihat, edit anggota dan nama kelompok dengan Enter, serta Escape untuk membatalkan edit atau dialog.
+- Dialog **Mode presentasi** dapat dikendalikan dengan tombol panah, PageUp/PageDown, Home/End, dan Escape; fokus awal berada di judul dialog dan dikembalikan ke tombol pemicu setelah ditutup. Status langkah diumumkan lewat area `aria-live`.
 - Perubahan status diumumkan melalui area `aria-live`.
 - Kontras teks memenuhi WCAG AA pada pasangan warna utama di kedua tema. Batas kolom input, stepper jumlah kelompok, dan tombol sekunder memenuhi kontras non-teks 3:1.
 - Pemeriksaan axe-core pada V1.0 menghasilkan 0 pelanggaran pada mode terang, mode gelap, dialog konfirmasi, dan tampilan mobile.
-- Animasi dinonaktifkan atau dipersingkat saat pengguna mengaktifkan `prefers-reduced-motion`.
+- Animasi dinonaktifkan atau dipersingkat saat pengguna mengaktifkan `prefers-reduced-motion`; konfeti mode presentasi tidak dibuat sama sekali.
 - Tata letak diuji pada lebar 320, 390, 768, 1024, dan 1440 piksel tanpa overflow horizontal. Target sentuh pada perangkat sentuh berukuran minimal 44 x 44 piksel.
 
 ## Batasan yang Diketahui
@@ -362,6 +435,10 @@ QA V1.0 juga menjalankan 39 skenario browser dengan Playwright dan Microsoft Edg
 - Clipboard dan dialog cetak bergantung pada izin serta dukungan browser. Jika clipboard diblokir, DeTim menampilkan pesan error dan tidak mengklaim berhasil.
 - LocalStorage dapat dibatasi oleh mode privat, kebijakan browser, atau kuota perangkat.
 - Pembukaan langsung melalui `file://` sudah diuji di Chromium. Sebagian browser lain dapat membatasi LocalStorage atau clipboard pada alamat berkas, sehingga server lokal lebih disarankan.
+- Mode offline (service worker) hanya berjalan pada `http://localhost`, `127.0.0.1`, atau HTTPS sesuai kebijakan browser; tidak aktif saat halaman dibuka lewat `file://`. Kunjungan pertama tetap memerlukan koneksi, dan pembaruan service worker baru aktif setelah halaman dimuat ulang.
+- Impor JSON mengganti seluruh data saat ini setelah konfirmasi dan tidak dapat diurungkan. Berkas harus berformat cadangan DeTim versi 1 atau 2 dan berukuran maksimal 5 MB. Entri yang tidak lolos validasi dibuang; impor ditolak bila seluruh isi berkas tidak valid.
+- Topik tugas diacak dari kumpulan topik bawaan untuk setiap kelompok. Bila jumlah kelompok melebihi jumlah topik, topik dapat terulang, tetapi tidak berurutan sama untuk kelompok yang bersebelahan.
+- Konfeti hanya muncul setelah semua kelompok dan anggota dibuka dalam mode presentasi, dan tidak dibuat saat `prefers-reduced-motion` aktif.
 - Aksesibilitas telah diuji dengan axe-core dan alur keyboard, tetapi ini bukan audit sertifikasi WCAG formal.
 
 ## Lisensi Font
@@ -370,4 +447,4 @@ Font Inter dilisensikan di bawah SIL Open Font License 1.1. Teks lisensi tersedi
 
 ## Versi
 
-DeTim V1.0. Seluruh fitur dalam dokumen ini merupakan bagian dari rilis V1.0.
+DeTim V1.0 beserta pembaruan fitur Tahap 1–3: penanda ketidakhadiran, opsi lanjutan (pasangan berulang, aturan pasangan, ketua acak, topik acak), animasi, berbagi, ekspor/impor JSON, mode presentasi dengan konfeti, dan mode offline (PWA).

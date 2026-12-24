@@ -341,6 +341,15 @@
         font-size: 12.5px;
     }
 
+    .shuffle-skip {
+        width: 100%;
+    }
+
+    .rules-pair,
+    .rules-action {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
     .results-title-line {
         align-items: flex-start;
         flex-direction: column;
@@ -353,6 +362,49 @@
 
     .toast {
         padding: 10px;
+    }
+}
+
+@media (max-width: 640px) {
+    .presentation-dialog {
+        width: calc(100vw - 20px);
+    }
+
+    .presentation-panel {
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
+    }
+
+    .presentation-head {
+        padding: 16px 16px 12px;
+    }
+
+    .presentation-progress-bar {
+        margin: 0 16px;
+    }
+
+    .presentation-stage {
+        padding: 16px 16px 8px;
+    }
+
+    .presentation-group__head .group-name {
+        font-size: 20px;
+    }
+
+    .presentation-member {
+        grid-template-columns: 30px minmax(0, 1fr) auto;
+        gap: 8px;
+        padding: 7px 10px;
+    }
+
+    .presentation-controls {
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .presentation-controls .btn {
+        flex: 1;
+        min-height: 44px;
+        padding-inline: 10px;
     }
 }
 
@@ -370,6 +422,29 @@
 
     .stepper input {
         height: 44px;
+    }
+
+    .rule-select {
+        height: 44px;
+        font-size: 13px;
+    }
+
+    .rules-add {
+        min-height: 44px;
+    }
+
+    .option-row {
+        align-items: center;
+    }
+
+    .option-checkbox {
+        width: 24px;
+        height: 24px;
+        margin-top: 0;
+    }
+
+    .option-label {
+        padding: 3px 0;
     }
 
     .member-row {
@@ -457,5 +532,9 @@
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
+    }
+
+    .confetti-layer {
+        display: none !important;
     }
 }

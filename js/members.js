@@ -27,11 +27,45 @@
         return member && typeof member === "object" ? normalizeGender(member.gender) : "";
     }
 
+    function isAbsent(member) {
+        return Boolean(member && typeof member === "object" && member.absent === true);
+    }
+
+    function attendingMembers(members) {
+        if (!Array.isArray(members)) return [];
+        return members.filter((member) => !isAbsent(member));
+    }
+
+    function attendingCount(members) {
+        return attendingMembers(members).length;
+    }
+
+    function absentCount(members) {
+        if (!Array.isArray(members)) return 0;
+        return members.length - attendingCount(members);
+    }
+
     function copyMember(member) {
-        return {
+        const copy = {
             name: memberName(member),
             gender: memberGender(member)
         };
+        if (isAbsent(member)) copy.absent = true;
+        return copy;
+    }
+
+    function setAbsent(members, index, absent) {
+        if (!Array.isArray(members) || !Number.isInteger(index) || index < 0 || index >= members.length) {
+            return members;
+        }
+
+        return members.map((member, memberIndex) => {
+            if (memberIndex !== index) return member;
+            const copy = copyMember(member);
+            if (absent) copy.absent = true;
+            else delete copy.absent;
+            return copy;
+        });
     }
 
     function genderLabel(value) {
@@ -113,7 +147,9 @@
             : normalizeGender(nextGender);
 
         const next = [...members];
-        next[index] = { name, gender };
+        const nextMember = { name, gender };
+        if (isAbsent(members[index])) nextMember.absent = true;
+        next[index] = nextMember;
         return { ok: true, members: next, message: "" };
     }
 
@@ -130,7 +166,12 @@
         normalizeGender,
         memberName,
         memberGender,
+        isAbsent,
+        attendingMembers,
+        attendingCount,
+        absentCount,
         copyMember,
+        setAbsent,
         genderLabel,
         nameKey,
         analyze,

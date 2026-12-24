@@ -13,8 +13,14 @@
         return `DeTim-Hasil-Kelompok-${localDateStamp(date)}.txt`;
     }
 
+    function buildBackupFilename(date) {
+        return `DeTim-Data-${localDateStamp(date)}.json`;
+    }
+
     function metaLine(meta) {
-        return `${meta.memberCount} anggota, ${meta.groupCount} kelompok`;
+        const base = `${meta.memberCount} anggota, ${meta.groupCount} kelompok`;
+        if (!meta.absentCount) return base;
+        return `${base}, ${meta.absentCount} anggota tidak hadir`;
     }
 
     function memberText(member) {
@@ -43,6 +49,12 @@
 
         groups.forEach((group, groupIndex) => {
             lines.push("", `${groupIndex + 1}. ${group.name} (${group.members.length} anggota)`);
+            if (typeof group.leader === "string" && group.leader.trim()) {
+                lines.push(`Ketua: ${group.leader.trim()}`);
+            }
+            if (typeof group.topic === "string" && group.topic.trim()) {
+                lines.push(`Topik: ${group.topic.trim()}`);
+            }
             group.members.forEach((member, memberIndex) => {
                 lines.push(`${memberIndex + 1}. ${memberText(member)}`);
             });
@@ -53,6 +65,12 @@
 
     function formatGroup(group) {
         const lines = [`${group.name} (${group.members.length} anggota)`];
+        if (typeof group.leader === "string" && group.leader.trim()) {
+            lines.push(`Ketua: ${group.leader.trim()}`);
+        }
+        if (typeof group.topic === "string" && group.topic.trim()) {
+            lines.push(`Topik: ${group.topic.trim()}`);
+        }
         group.members.forEach((member, index) => {
             lines.push(`${index + 1}. ${memberText(member)}`);
         });
@@ -97,13 +115,35 @@
         return { ok: false, code: "copy" };
     }
 
-    function downloadTxt(groups, meta) {
+    async function shareText(text, title) {
+        const payload = {
+            title: title || "DeTim | Hasil Kelompok",
+            text
+        };
+
+        if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+            try {
+                await navigator.share(payload);
+                return { ok: true, method: "share" };
+            } catch (error) {
+                if (error && error.name === "AbortError") {
+                    return { ok: false, code: "cancelled" };
+                }
+            }
+        }
+
+        const copied = await copyText(text);
+        if (copied.ok) {
+            return { ok: true, method: copied.method, fallback: true };
+        }
+        return { ok: false, code: copied.code || "share" };
+    }
+
+    function downloadContent(content, filename, type) {
         let url = null;
 
         try {
-            const content = formatAll(groups, meta);
-            const filename = buildFilename(new Date());
-            const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+            const blob = new Blob([content], { type });
             url = URL.createObjectURL(blob);
 
             const link = document.createElement("a");
@@ -122,6 +162,23 @@
         }
     }
 
+    function downloadTxt(groups, meta) {
+        try {
+            const content = formatAll(groups, meta);
+            const filename = buildFilename(new Date());
+            return downloadContent(content, filename, "text/plain;charset=utf-8");
+        } catch (error) {
+            return { ok: false, code: "download" };
+        }
+    }
+
+    function downloadJson(content, date) {
+        if (typeof content !== "string" || !content.trim()) {
+            return { ok: false, code: "download" };
+        }
+        return downloadContent(content, buildBackupFilename(date), "application/json;charset=utf-8");
+    }
+
     function createElement(tag, className, text) {
         const element = document.createElement(tag);
         if (className) element.className = className;
@@ -138,10 +195,11 @@
         const header = createElement("header", "print-sheet__header");
         header.appendChild(createElement("p", "print-sheet__brand", "DeTim"));
         header.appendChild(createElement("h1", "print-sheet__title", "Hasil Kelompok"));
+        const absenceNote = meta.absentCount ? ` (${meta.absentCount} tidak hadir)` : "";
         header.appendChild(createElement(
             "p",
             "print-sheet__meta",
-            `${meta.sessionName} · ${meta.memberCount} anggota · ${meta.groupCount} kelompok`
+            `${meta.sessionName} · ${meta.memberCount} anggota${absenceNote} · ${meta.groupCount} kelompok`
         ));
         const date = window.DeTim.history.formatLongDate(meta.createdAt);
         const time = window.DeTim.history.formatTime(meta.createdAt);
@@ -162,6 +220,12 @@
             const section = createElement("section", "print-sheet__group");
             section.appendChild(createElement("h2", "", group.name));
             section.appendChild(createElement("p", "print-sheet__count", `${group.members.length} anggota`));
+            if (typeof group.leader === "string" && group.leader.trim()) {
+                section.appendChild(createElement("p", "print-sheet__leader", `Ketua: ${group.leader.trim()}`));
+            }
+            if (typeof group.topic === "string" && group.topic.trim()) {
+                section.appendChild(createElement("p", "print-sheet__topic", `Topik: ${group.topic.trim()}`));
+            }
 
             const members = document.createElement("ol");
             group.members.forEach((member) => {
@@ -215,10 +279,13 @@
 
     app.exporter = {
         buildFilename,
+        buildBackupFilename,
         formatAll,
         formatGroup,
         copyText,
+        shareText,
         downloadTxt,
+        downloadJson,
         printResults
     };
 })();

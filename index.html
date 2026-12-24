@@ -10,6 +10,7 @@
     <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="css/fonts.css">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/components.css">
@@ -51,6 +52,24 @@
         <symbol id="i-copy" viewBox="0 0 24 24">
             <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
             <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+        </symbol>
+        <symbol id="i-share" viewBox="0 0 24 24">
+            <circle cx="18" cy="5" r="3"></circle>
+            <circle cx="6" cy="12" r="3"></circle>
+            <circle cx="18" cy="19" r="3"></circle>
+            <path d="m8.59 13.51 6.83 3.98"></path>
+            <path d="m15.41 6.51-6.82 3.98"></path>
+        </symbol>
+        <symbol id="i-user-off" viewBox="0 0 24 24">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="m17 8 5 5"></path>
+            <path d="m22 8-5 5"></path>
+        </symbol>
+        <symbol id="i-user-check" viewBox="0 0 24 24">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="m16 11 2 2 4-4"></path>
         </symbol>
         <symbol id="i-download" viewBox="0 0 24 24">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -99,6 +118,20 @@
             <path d="M15 12h.01"></path>
             <path d="M9 19h.01"></path>
             <path d="M15 19h.01"></path>
+        </symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <path d="m17 8-5-5-5 5"></path>
+            <path d="M12 3v12"></path>
+        </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24">
+            <path d="m6 3 14 9-14 9V3Z"></path>
+        </symbol>
+        <symbol id="i-chevron-left" viewBox="0 0 24 24">
+            <path d="m15 18-6-6 6-6"></path>
+        </symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24">
+            <path d="m9 18 6-6-6-6"></path>
         </symbol>
     </svg>
 
@@ -189,6 +222,69 @@
                                     <p class="distribution-hint" id="distributionHint">Tambahkan anggota untuk melihat pembagian.</p>
                                 </div>
                                 <p class="field-error" id="groupCountError" role="alert" hidden></p>
+
+                                <details class="advanced-options" id="advancedOptions">
+                                    <summary>
+                                        <span>Opsi lanjutan</span>
+                                        <span class="advanced-options__chevron" aria-hidden="true"></span>
+                                    </summary>
+                                    <div class="advanced-options__body">
+                                        <div class="option-row">
+                                            <input type="checkbox" class="option-checkbox" id="avoidPairsOption" aria-describedby="avoidPairsHint">
+                                            <div class="option-copy">
+                                                <label for="avoidPairsOption" class="option-label">Hindari pasangan berulang</label>
+                                                <p class="option-hint" id="avoidPairsHint">Utamakan susunan yang belum pernah satu kelompok pada riwayat tersimpan.</p>
+                                            </div>
+                                        </div>
+                                        <div class="option-row">
+                                            <input type="checkbox" class="option-checkbox" id="leaderOption" aria-describedby="leaderHint">
+                                            <div class="option-copy">
+                                                <label for="leaderOption" class="option-label">Ketua kelompok acak</label>
+                                                <p class="option-hint" id="leaderHint">Pilih satu ketua secara acak di setiap kelompok dan tandai namanya.</p>
+                                            </div>
+                                        </div>
+                                        <div class="option-row">
+                                            <input type="checkbox" class="option-checkbox" id="topicOption" aria-describedby="topicHint">
+                                            <div class="option-copy">
+                                                <label for="topicOption" class="option-label">Topik tugas acak</label>
+                                                <p class="option-hint" id="topicHint">Pilih topik tugas acak untuk setiap kelompok dan tampilkan di kartu, salinan, serta cetakan.</p>
+                                            </div>
+                                        </div>
+
+                                        <fieldset class="rules-editor">
+                                            <legend class="option-label">Aturan pasangan</legend>
+                                            <p class="option-hint" id="rulesHint">Tentukan siapa yang harus satu kelompok atau tidak boleh sekelompok. Aturan berlaku untuk anggota yang hadir.</p>
+                                            <div class="rules-pair">
+                                                <label class="rule-field" for="ruleMemberA">
+                                                    <span class="rule-field__label">Anggota pertama</span>
+                                                    <select id="ruleMemberA" class="rule-select"></select>
+                                                </label>
+                                                <label class="rule-field" for="ruleMemberB">
+                                                    <span class="rule-field__label">Anggota kedua</span>
+                                                    <select id="ruleMemberB" class="rule-select"></select>
+                                                </label>
+                                            </div>
+                                            <div class="rules-action">
+                                                <label class="rule-field" for="ruleKind">
+                                                    <span class="rule-field__label">Jenis aturan</span>
+                                                    <select id="ruleKind" class="rule-select">
+                                                        <option value="together">Harus bersama</option>
+                                                        <option value="separate">Jangan sekelompok</option>
+                                                    </select>
+                                                </label>
+                                                <button type="button" class="btn btn--secondary rules-add" id="addRuleBtn">
+                                                    <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                                                    Tambah aturan
+                                                </button>
+                                            </div>
+                                            <p class="field-error rules-error" id="ruleError" role="alert" hidden></p>
+                                            <ul class="rules-list" id="rulesList" aria-label="Daftar aturan pasangan"></ul>
+                                            <p class="rules-empty" id="rulesEmpty">Belum ada aturan pasangan.</p>
+                                            <p class="sr-only" id="rulesStatus" role="status"></p>
+                                        </fieldset>
+                                    </div>
+                                </details>
+
                                 <button type="submit" class="btn btn--primary btn--block" id="generateBtn">
                                     <svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg>
                                     Buat kelompok
@@ -238,9 +334,17 @@
                             <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
                             Acak ulang
                         </button>
+                        <button type="button" class="btn btn--secondary" id="presentBtn">
+                            <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+                            Mode presentasi
+                        </button>
                         <button type="button" class="btn btn--secondary" id="copyAllBtn">
                             <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
                             Salin semua
+                        </button>
+                        <button type="button" class="btn btn--secondary" id="shareBtn">
+                            <svg class="icon" aria-hidden="true"><use href="#i-share"></use></svg>
+                            Bagikan
                         </button>
                         <button type="button" class="btn btn--secondary" id="downloadBtn">
                             <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
@@ -268,7 +372,10 @@
                     <div class="shuffle-progress" aria-hidden="true">
                         <span class="shuffle-progress__bar" id="shuffleProgressBar"></span>
                     </div>
-                    <p class="shuffle-foot" id="shuffleFoot" aria-hidden="true"></p>
+                    <div class="shuffle-actions">
+                        <p class="shuffle-foot" id="shuffleFoot" aria-hidden="true"></p>
+                        <button type="button" class="btn btn--secondary shuffle-skip" id="shuffleSkipBtn">Lewati animasi</button>
+                    </div>
                 </div>
 
                 <div class="notice notice--warning notice--inline" id="staleBanner" hidden>
@@ -323,7 +430,10 @@
                 </div>
                 <div class="data-actions">
                     <button type="button" class="btn btn--secondary" id="resetSessionBtn">Reset sesi</button>
+                    <button type="button" class="btn btn--secondary" id="exportJsonBtn">Ekspor JSON</button>
+                    <button type="button" class="btn btn--secondary" id="importJsonBtn">Impor JSON</button>
                     <button type="button" class="btn btn--ghost btn--danger-text" id="deleteAllBtn">Hapus semua data</button>
+                    <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
                 </div>
             </div>
 
@@ -339,6 +449,38 @@
 
     <p class="sr-only" id="shuffleStatus" role="status" aria-live="polite"></p>
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
+
+    <dialog class="presentation-dialog" id="presentationDialog" aria-labelledby="presentationTitle" aria-describedby="presentationHint">
+        <div class="presentation-panel">
+            <header class="presentation-head">
+                <div class="presentation-heading">
+                    <p class="presentation-kicker">Mode presentasi</p>
+                    <h2 id="presentationTitle" tabindex="-1">Presentasi kelompok</h2>
+                    <p class="presentation-progress" id="presentationProgress"></p>
+                </div>
+                <button type="button" class="icon-button presentation-close" id="presentationCloseBtn" aria-label="Tutup mode presentasi">
+                    <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                </button>
+            </header>
+            <div class="presentation-progress-bar" aria-hidden="true">
+                <span id="presentationProgressBar"></span>
+            </div>
+            <p class="sr-only" id="presentationHint">Gunakan tombol panah kanan atau tombol Berikutnya untuk membuka kelompok lalu anggota satu per satu. Tombol panah kiri untuk kembali. Tekan Escape untuk menutup.</p>
+            <div class="presentation-stage" id="presentationStage"></div>
+            <footer class="presentation-controls">
+                <button type="button" class="btn btn--secondary" id="presentationPrevBtn">
+                    <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+                    Sebelumnya
+                </button>
+                <button type="button" class="btn btn--primary" id="presentationNextBtn">
+                    <span id="presentationNextLabel">Berikutnya</span>
+                    <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+                </button>
+            </footer>
+            <p class="sr-only" id="presentationStatus" role="status" aria-live="polite"></p>
+        </div>
+        <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+    </dialog>
 
     <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
         <form method="dialog" class="dialog-panel">
