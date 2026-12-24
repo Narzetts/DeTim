@@ -86,6 +86,80 @@
         return groups;
     }
 
+    function moveMember(groups, fromGroupIndex, fromMemberIndex, toGroupIndex, toInsertIndex) {
+        if (!Array.isArray(groups)) {
+            return { ok: false, groups, changed: false, position: null, message: "Daftar kelompok tidak valid." };
+        }
+
+        const fromGroup = groups[fromGroupIndex];
+        const toGroup = groups[toGroupIndex];
+
+        if (!fromGroup || !toGroup || !Array.isArray(fromGroup.members) || !Array.isArray(toGroup.members)) {
+            return { ok: false, groups, changed: false, position: null, message: "Kelompok tidak ditemukan." };
+        }
+
+        if (!Number.isInteger(fromMemberIndex) || fromMemberIndex < 0 || fromMemberIndex >= fromGroup.members.length) {
+            return { ok: false, groups, changed: false, position: null, message: "Anggota tidak ditemukan." };
+        }
+
+        if (!Number.isInteger(toInsertIndex) || toInsertIndex < 0 || toInsertIndex > toGroup.members.length) {
+            return { ok: false, groups, changed: false, position: null, message: "Posisi tujuan tidak valid." };
+        }
+
+        const sameGroup = fromGroupIndex === toGroupIndex;
+        if (!sameGroup && fromGroup.members.length <= 1) {
+            return {
+                ok: false,
+                groups,
+                changed: false,
+                position: null,
+                message: "Setiap kelompok harus memiliki minimal satu anggota."
+            };
+        }
+
+        let insertAt = toInsertIndex;
+
+        if (sameGroup) {
+            if (insertAt === fromMemberIndex || insertAt === fromMemberIndex + 1) {
+                return { ok: true, groups, changed: false, position: null, message: "" };
+            }
+            if (insertAt > fromMemberIndex) insertAt -= 1;
+        }
+
+        const movedMember = fromGroup.members[fromMemberIndex];
+        const nextGroups = groups.map((group, index) => {
+            if (index === fromGroupIndex && index === toGroupIndex) {
+                const members = [...group.members];
+                members.splice(fromMemberIndex, 1);
+                members.splice(insertAt, 0, movedMember);
+                return { ...group, members };
+            }
+
+            if (index === fromGroupIndex) {
+                return {
+                    ...group,
+                    members: group.members.filter((_, memberIndex) => memberIndex !== fromMemberIndex)
+                };
+            }
+
+            if (index === toGroupIndex) {
+                const members = [...group.members];
+                members.splice(insertAt, 0, movedMember);
+                return { ...group, members };
+            }
+
+            return group;
+        });
+
+        return {
+            ok: true,
+            groups: nextGroups,
+            changed: true,
+            position: { groupIndex: toGroupIndex, memberIndex: insertAt },
+            message: ""
+        };
+    }
+
     function validateGroupCount(value, memberCount) {
         const text = String(value == null ? "" : value).trim();
 
@@ -160,6 +234,7 @@
     app.grouping = {
         shuffleArray,
         createGroups,
+        moveMember,
         validateGroupCount,
         describeDistribution
     };

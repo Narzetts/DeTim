@@ -92,6 +92,14 @@
             <path d="M16 13H8"></path>
             <path d="M16 17H8"></path>
         </symbol>
+        <symbol id="i-grip" viewBox="0 0 24 24">
+            <path d="M9 5h.01"></path>
+            <path d="M15 5h.01"></path>
+            <path d="M9 12h.01"></path>
+            <path d="M15 12h.01"></path>
+            <path d="M9 19h.01"></path>
+            <path d="M15 19h.01"></path>
+        </symbol>
     </svg>
 
     <header class="site-header">
@@ -220,6 +228,10 @@
                             <span class="status status--neutral" id="resultStatus" hidden></span>
                         </div>
                         <p id="resultMeta">Belum ada hasil. Buat kelompok pertama Anda dari daftar anggota.</p>
+                        <p class="result-hint" id="resultHint" hidden>
+                            <svg class="icon" aria-hidden="true"><use href="#i-grip"></use></svg>
+                            <span>Seret nama ke kelompok lain untuk mengubah anggota; di layar sentuh, seret ikon titik di kiri nama. Pengguna keyboard dapat memfokuskan nama lalu menekan tombol panah.</span>
+                        </p>
                     </div>
                     <div class="results-actions" id="resultActions" hidden>
                         <button type="button" class="btn btn--primary" id="regenerateBtn">
@@ -241,6 +253,24 @@
                     </div>
                 </div>
 
+                <div class="shuffle-stage" id="shuffleStage" hidden>
+                    <div class="shuffle-stage__head">
+                        <div class="shuffle-stage__copy">
+                            <span class="shuffle-badge">
+                                <span class="shuffle-spinner" aria-hidden="true"></span>
+                                <span id="shuffleKicker">Sedang mengacak</span>
+                            </span>
+                            <p class="shuffle-title" id="shuffleTitle"></p>
+                        </div>
+                        <span class="shuffle-percent" id="shufflePercent" aria-hidden="true">0%</span>
+                    </div>
+                    <div class="shuffle-lanes" id="shuffleLanes" aria-hidden="true"></div>
+                    <div class="shuffle-progress" aria-hidden="true">
+                        <span class="shuffle-progress__bar" id="shuffleProgressBar"></span>
+                    </div>
+                    <p class="shuffle-foot" id="shuffleFoot" aria-hidden="true"></p>
+                </div>
+
                 <div class="notice notice--warning notice--inline" id="staleBanner" hidden>
                     <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
                     <div>
@@ -256,7 +286,7 @@
                     <a class="text-link" href="#buat">Ke daftar anggota</a>
                 </div>
 
-                <div class="groups-grid" id="groupsGrid" hidden></div>
+                <div class="groups-grid" id="groupsGrid" aria-describedby="resultHint" hidden></div>
             </div>
         </section>
 
@@ -307,6 +337,7 @@
         </div>
     </footer>
 
+    <p class="sr-only" id="shuffleStatus" role="status" aria-live="polite"></p>
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
 
     <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">

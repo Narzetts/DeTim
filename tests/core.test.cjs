@@ -144,6 +144,85 @@ test("describeDistribution reports the single size or the split", () => {
     assert.strictEqual(grouping.describeDistribution(3, 1.5), null);
 });
 
+test("moveMember moves a member to another group without mutating the input", () => {
+    const groups = [
+        {
+            id: "g1",
+            name: "Satu",
+            members: [{ name: "A", gender: "male" }, { name: "B", gender: "female" }]
+        },
+        {
+            id: "g2",
+            name: "Dua",
+            members: [{ name: "C", gender: "" }]
+        }
+    ];
+
+    const result = grouping.moveMember(groups, 0, 0, 1, 0);
+    assert.strictEqual(result.ok, true);
+    assert.strictEqual(result.changed, true);
+    assert.deepStrictEqual(result.position, { groupIndex: 1, memberIndex: 0 });
+    assert.deepStrictEqual(result.groups[0].members, [{ name: "B", gender: "female" }]);
+    assert.deepStrictEqual(result.groups[1].members, [
+        { name: "A", gender: "male" },
+        { name: "C", gender: "" }
+    ]);
+    assert.strictEqual(result.groups[1].id, "g2");
+    assert.strictEqual(result.groups[1].name, "Dua");
+    assert.deepStrictEqual(groups[0].members.map((member) => member.name), ["A", "B"]);
+    assert.deepStrictEqual(groups[1].members.map((member) => member.name), ["C"]);
+
+    const appended = grouping.moveMember(groups, 0, 1, 1, 1);
+    assert.deepStrictEqual(appended.groups[1].members.map((member) => member.name), ["C", "B"]);
+});
+
+test("moveMember reorders within the same group and ignores no-op drops", () => {
+    const groups = [
+        { id: "g1", name: "Satu", members: ["A", "B", "C"] }
+    ];
+
+    const down = grouping.moveMember(groups, 0, 0, 0, 3);
+    assert.strictEqual(down.changed, true);
+    assert.deepStrictEqual(down.groups[0].members, ["B", "C", "A"]);
+    assert.deepStrictEqual(down.position, { groupIndex: 0, memberIndex: 2 });
+
+    const up = grouping.moveMember(groups, 0, 2, 0, 0);
+    assert.deepStrictEqual(up.groups[0].members, ["C", "A", "B"]);
+
+    const middle = grouping.moveMember(groups, 0, 1, 0, 3);
+    assert.deepStrictEqual(middle.groups[0].members, ["A", "C", "B"]);
+    assert.deepStrictEqual(middle.position, { groupIndex: 0, memberIndex: 2 });
+
+    [[0, 0], [0, 1], [1, 1], [1, 2], [2, 2], [2, 3]].forEach(([from, insert]) => {
+        const result = grouping.moveMember(groups, 0, from, 0, insert);
+        assert.strictEqual(result.ok, true);
+        assert.strictEqual(result.changed, false);
+        assert.strictEqual(result.groups, groups);
+        assert.strictEqual(result.position, null);
+    });
+});
+
+test("moveMember rejects invalid targets and emptying a group", () => {
+    const groups = [
+        { id: "g1", name: "Satu", members: ["A"] },
+        { id: "g2", name: "Dua", members: ["B", "C"] }
+    ];
+
+    const empty = grouping.moveMember(groups, 0, 0, 1, 0);
+    assert.strictEqual(empty.ok, false);
+    assert.strictEqual(empty.changed, false);
+    assert.strictEqual(empty.groups, groups);
+    assert.match(empty.message, /minimal satu anggota/);
+
+    assert.match(grouping.moveMember(groups, 5, 0, 1, 0).message, /Kelompok tidak ditemukan/);
+    assert.match(grouping.moveMember(groups, 0, 4, 1, 0).message, /Anggota tidak ditemukan/);
+    assert.match(grouping.moveMember(groups, 1, 0, 0, 0).groups[0].members.join(","), /B,A/);
+    assert.match(grouping.moveMember(groups, 1, 0, 0, 2).message, /Posisi tujuan tidak valid/);
+    assert.match(grouping.moveMember(groups, 1, 0, 0, 5).message, /Posisi tujuan tidak valid/);
+    assert.match(grouping.moveMember(groups, 1, 0, 0, -1).message, /Posisi tujuan tidak valid/);
+    assert.match(grouping.moveMember(null, 0, 0, 0, 0).message, /tidak valid/);
+});
+
 console.log("\nmembers");
 
 test("analyze trims, ignores blanks, and detects duplicates", () => {

@@ -139,6 +139,61 @@
         grid-column: 1 / -1;
     }
 
+    .shuffle-stage {
+        margin-bottom: 18px;
+        padding: 18px 16px;
+    }
+
+    .shuffle-stage__head {
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+
+    .shuffle-title {
+        margin-top: 8px;
+        font-size: 16px;
+    }
+
+    .shuffle-percent {
+        min-width: 50px;
+        height: 38px;
+        font-size: 13.5px;
+    }
+
+    .shuffle-lanes {
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+
+    .shuffle-lane {
+        gap: 6px;
+        padding: 9px 8px;
+    }
+
+    .shuffle-lane__head {
+        margin-bottom: 1px;
+        padding-bottom: 6px;
+    }
+
+    .shuffle-lane__size {
+        display: none;
+    }
+
+    .shuffle-slot {
+        height: 33px;
+        gap: 6px;
+        padding: 0 8px;
+    }
+
+    .shuffle-slot__name {
+        font-size: 11.5px;
+    }
+
+    .shuffle-foot {
+        margin-top: 8px;
+        font-size: 11.5px;
+    }
+
     .groups-grid {
         grid-template-columns: minmax(0, 1fr);
         gap: 12px;
@@ -223,6 +278,14 @@
         flex-direction: column;
         gap: 2px;
     }
+
+    .shuffle-lane__word {
+        display: none;
+    }
+
+    .shuffle-lane__short {
+        display: inline;
+    }
 }
 
 @media (max-width: 420px) {
@@ -246,6 +309,36 @@
 
     .stepper input {
         width: 54px;
+    }
+
+    .shuffle-stage {
+        padding: 16px 12px;
+    }
+
+    .shuffle-badge {
+        gap: 5px;
+        padding: 3px 8px 3px 6px;
+        font-size: 9.5px;
+    }
+
+    .shuffle-lanes {
+        gap: 6px;
+    }
+
+    .shuffle-lane {
+        padding: 8px 6px;
+    }
+
+    .shuffle-slot {
+        gap: 5px;
+        padding: 0 6px;
+    }
+
+    .shuffle-percent {
+        min-width: 46px;
+        height: 34px;
+        padding: 0 7px;
+        font-size: 12.5px;
     }
 
     .results-title-line {
@@ -297,6 +390,24 @@
 
     .inline-select {
         min-height: 44px;
+    }
+
+    .group-member {
+        grid-template-columns: 28px 18px minmax(0, 1fr) auto;
+        min-height: 44px;
+        align-items: center;
+    }
+
+    .group-member__grip {
+        width: 28px;
+        height: 34px;
+        padding: 8px;
+        opacity: 0.85;
+    }
+
+    .group-member-index,
+    .group-member-name {
+        align-self: center;
     }
 
     .group-rename {

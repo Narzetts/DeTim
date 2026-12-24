@@ -9,6 +9,11 @@
 
     const byId = (id) => document.getElementById(id);
 
+    const SHUFFLE_DURATION_MS = 1600;
+    const SHUFFLE_REDUCED_MS = 300;
+    const SHUFFLE_MAX_LANES = 3;
+    const SHUFFLE_SLOTS = 3;
+
     const dom = {
         themeColor: byId("themeColor"),
         storageNotice: byId("storageNotice"),
@@ -36,7 +41,16 @@
         resultsTitle: byId("resultsTitle"),
         resultStatus: byId("resultStatus"),
         resultMeta: byId("resultMeta"),
+        resultHint: byId("resultHint"),
         resultActions: byId("resultActions"),
+        shuffleStage: byId("shuffleStage"),
+        shuffleKicker: byId("shuffleKicker"),
+        shuffleTitle: byId("shuffleTitle"),
+        shufflePercent: byId("shufflePercent"),
+        shuffleLanes: byId("shuffleLanes"),
+        shuffleProgressBar: byId("shuffleProgressBar"),
+        shuffleFoot: byId("shuffleFoot"),
+        shuffleStatus: byId("shuffleStatus"),
         regenerateBtn: byId("regenerateBtn"),
         copyAllBtn: byId("copyAllBtn"),
         downloadBtn: byId("downloadBtn"),
@@ -45,6 +59,7 @@
         staleMessage: byId("staleMessage"),
         refreshStaleBtn: byId("refreshStaleBtn"),
         resultsEmpty: byId("resultsEmpty"),
+        resultsSection: byId("hasil"),
         groupsGrid: byId("groupsGrid"),
         historyList: byId("historyList"),
         historyEmpty: byId("historyEmpty"),
@@ -63,9 +78,13 @@
     let state = storage.createDefault();
     let editingMemberIndex = null;
     let editingGroupIndex = null;
+    let dragState = null;
+    let touchDrag = null;
     let storageIssue = null;
     let readWarning = null;
     let lastStorageCode = null;
+    let groupCreation = null;
+    let lockedControls = null;
 
     function createIcon(name, className) {
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -141,6 +160,7 @@
             const action = createElement("button", "toast__action", settings.action.label);
             action.type = "button";
             action.addEventListener("click", () => {
+                if (groupCreation) return;
                 remove();
                 settings.action.onClick();
             });
@@ -485,6 +505,7 @@
         dom.resultsEmpty.hidden = hasGroups;
         dom.groupsGrid.hidden = !hasGroups;
         dom.resultStatus.hidden = !hasGroups;
+        dom.resultHint.hidden = !hasGroups;
 
         if (!hasGroups) {
             dom.groupsGrid.replaceChildren();
@@ -532,10 +553,14 @@
     }
 
     function renderGroupCards() {
+        if (dragState) resetDragState();
+        if (touchDrag) cleanupTouchDrag();
+
         const fragment = document.createDocumentFragment();
 
         state.groups.forEach((group, index) => {
             const card = createElement("article", "group-card");
+            card.dataset.groupIndex = String(index);
             const counts = genderSummary(group.members);
             const countText = counts
                 ? `${memberLabel(group.members.length)} · ${counts}`
@@ -597,6 +622,12 @@
             const list = createElement("ol", "group-members");
             group.members.forEach((member, memberIndex) => {
                 const item = createElement("li", "group-member");
+                item.draggable = true;
+                item.tabIndex = 0;
+                item.dataset.groupIndex = String(index);
+                item.dataset.memberIndex = String(memberIndex);
+
+                item.appendChild(createIcon("i-grip", "icon group-member__grip"));
                 item.appendChild(createElement("span", "group-member-index", String(memberIndex + 1)));
                 item.appendChild(createElement("span", "group-member-name", memberTools.memberName(member)));
 
@@ -876,6 +907,89 @@
         });
     }
 
+    function cloneGroupList(groups) {
+        return groups.map((group) => ({
+            id: group.id,
+            name: group.name,
+            members: group.members.map((member) => memberTools.copyMember(member))
+        }));
+    }
+
+    function syncActiveSessionGroups(groups) {
+        const activeSession = historyTools.find(state.history, state.activeSessionId);
+        if (!activeSession) return;
+
+        state.history = state.history.map((session) => {
+            if (session.id !== activeSession.id) return session;
+
+            return {
+                ...session,
+                updatedAt: new Date().toISOString(),
+                groups: cloneGroupList(groups)
+            };
+        });
+    }
+
+    function focusGroupMember(groupIndex, memberIndex) {
+        const item = dom.groupsGrid.querySelector(
+            `.group-member[data-group-index="${groupIndex}"][data-member-index="${memberIndex}"]`
+        );
+        if (item) item.focus();
+    }
+
+    function moveGroupMember(sourceGroupIndex, sourceMemberIndex, targetGroupIndex, targetInsertIndex, focusMoved) {
+        const result = grouping.moveMember(
+            state.groups,
+            sourceGroupIndex,
+            sourceMemberIndex,
+            targetGroupIndex,
+            targetInsertIndex
+        );
+
+        if (!result.ok) {
+            notify(result.message, "warning");
+            return false;
+        }
+
+        if (!result.changed) return false;
+
+        const movedMember = state.groups[sourceGroupIndex].members[sourceMemberIndex];
+        const movedName = memberTools.memberName(movedMember);
+        const targetGroup = state.groups[targetGroupIndex];
+        const previousGroups = state.groups;
+        const previousHistory = state.history;
+
+        state.groups = result.groups;
+        editingGroupIndex = null;
+        syncActiveSessionGroups(state.groups);
+        persist();
+        renderResults();
+
+        if (focusMoved && result.position) {
+            focusGroupMember(result.position.groupIndex, result.position.memberIndex);
+        }
+
+        const message = sourceGroupIndex === targetGroupIndex
+            ? `Posisi ${movedName} di ${targetGroup.name} diperbarui.`
+            : `${movedName} dipindahkan ke ${targetGroup.name}.`;
+
+        notify(message, "success", {
+            duration: 7000,
+            action: {
+                label: "Urungkan",
+                onClick: () => {
+                    state.groups = previousGroups;
+                    state.history = previousHistory;
+                    persist();
+                    renderResults();
+                    notify("Perpindahan anggota diurungkan.", "info");
+                }
+            }
+        });
+
+        return true;
+    }
+
     function saveGroupName(index, value) {
         const name = memberTools.normalizeName(value);
         if (!name) {
@@ -892,21 +1006,7 @@
         state.groups = state.groups.map((group, groupIndex) => (
             groupIndex === index ? { ...group, name } : group
         ));
-
-        const activeSession = historyTools.find(state.history, state.activeSessionId);
-        if (activeSession) {
-            state.history = state.history.map((session) => {
-                if (session.id !== activeSession.id) return session;
-
-                return {
-                    ...session,
-                    updatedAt: new Date().toISOString(),
-                    groups: session.groups.map((group, groupIndex) => (
-                        groupIndex === index ? { ...group, name } : group
-                    ))
-                };
-            });
-        }
+        syncActiveSessionGroups(state.groups);
 
         editingGroupIndex = null;
         persist();
@@ -981,7 +1081,315 @@
         updateResultStaleness();
     }
 
+    function pickShuffleName(names, previous) {
+        if (names.length === 0) return "";
+        if (names.length === 1) return names[0];
+
+        let index = Math.floor(Math.random() * names.length);
+        if (names[index] === previous) {
+            index = (index + 1 + Math.floor(Math.random() * (names.length - 1))) % names.length;
+        }
+        return names[index];
+    }
+
+    function setButtonLoading(button, loading, label) {
+        if (!button) return;
+
+        if (loading) {
+            if (!button.detimRestoreContent) {
+                button.detimRestoreContent = Array.from(button.childNodes);
+            }
+
+            const spinner = createElement("span", "btn-spinner");
+            spinner.setAttribute("aria-hidden", "true");
+            button.replaceChildren(spinner, createElement("span", "btn-loading-label", label));
+            button.classList.add("is-loading");
+            button.setAttribute("aria-busy", "true");
+            button.disabled = true;
+            return;
+        }
+
+        if (button.detimRestoreContent) {
+            button.replaceChildren(...button.detimRestoreContent);
+            delete button.detimRestoreContent;
+        }
+        button.classList.remove("is-loading");
+        button.removeAttribute("aria-busy");
+    }
+
+    function lockGroupingControls() {
+        const controls = document.querySelectorAll([
+            "#memberForm button",
+            "#memberForm textarea",
+            "#memberForm select",
+            ".workspace-members button",
+            ".workspace-members input",
+            ".workspace-members select",
+            "#configForm input",
+            "#configForm button",
+            "#resultActions button",
+            "#staleBanner button",
+            "#historyList button",
+            "#toastRegion button",
+            "#clearHistoryBtn",
+            "#resetSessionBtn",
+            "#deleteAllBtn"
+        ].join(", "));
+
+        lockedControls = new Map();
+        controls.forEach((control) => {
+            lockedControls.set(control, control.disabled);
+            control.disabled = true;
+        });
+    }
+
+    function unlockGroupingControls() {
+        if (!lockedControls) return;
+
+        lockedControls.forEach((wasDisabled, control) => {
+            if (control.isConnected) control.disabled = wasDisabled;
+        });
+        lockedControls = null;
+    }
+
+    function buildShuffleLanes(groups, names) {
+        const laneCount = Math.min(groups.length, SHUFFLE_MAX_LANES);
+        const chips = [];
+        const lanes = [];
+        const hotIndices = [];
+        const fragment = document.createDocumentFragment();
+
+        dom.shuffleLanes.replaceChildren();
+        dom.shuffleLanes.dataset.lanes = String(laneCount);
+        dom.shuffleLanes.style.setProperty("--shuffle-lanes", String(laneCount));
+
+        for (let laneIndex = 0; laneIndex < laneCount; laneIndex += 1) {
+            const lane = createElement("div", "shuffle-lane");
+            const head = createElement("div", "shuffle-lane__head");
+            const title = createElement("span", "shuffle-lane__title");
+            const merged = groups.length > laneCount && laneIndex === laneCount - 1;
+            const label = merged ? `${laneIndex + 1}\u2013${groups.length}` : String(laneIndex + 1);
+
+            title.appendChild(createElement("span", "shuffle-lane__word", "Kelompok "));
+            title.appendChild(createElement("span", "shuffle-lane__short", "K"));
+            title.appendChild(document.createTextNode(label));
+            head.appendChild(title);
+
+            if (!merged) {
+                head.appendChild(createElement("span", "shuffle-lane__size", `${groups[laneIndex].members.length} nama`));
+            }
+
+            lane.appendChild(head);
+
+            const laneChips = [];
+            for (let slotIndex = 0; slotIndex < SHUFFLE_SLOTS; slotIndex += 1) {
+                const slot = createElement("div", "shuffle-slot");
+                slot.appendChild(createElement("span", "shuffle-slot__dot"));
+
+                const name = pickShuffleName(names, "");
+                const nameEl = createElement("span", "shuffle-slot__name", name);
+                slot.appendChild(nameEl);
+                lane.appendChild(slot);
+
+                const entry = { slot, nameEl, name, flip: false };
+                laneChips.push(entry);
+                chips.push(entry);
+            }
+
+            const hotIndex = Math.floor(Math.random() * laneChips.length);
+            laneChips[hotIndex].slot.classList.add("is-hot");
+            lanes.push(laneChips);
+            hotIndices.push(hotIndex);
+            fragment.appendChild(lane);
+        }
+
+        dom.shuffleLanes.appendChild(fragment);
+        return { chips, lanes, hotIndices };
+    }
+
+    function tickShuffleNames(creation) {
+        const total = creation.chips.length;
+        if (total === 0) return;
+
+        const batch = Math.max(1, Math.round(total / SHUFFLE_SLOTS));
+        const start = Math.floor(Math.random() * total);
+
+        for (let step = 0; step < batch; step += 1) {
+            const chip = creation.chips[(start + step) % total];
+            const nextName = pickShuffleName(creation.names, chip.name);
+            chip.name = nextName;
+            chip.nameEl.textContent = nextName;
+            chip.flip = !chip.flip;
+            chip.nameEl.classList.remove("is-tick-a", "is-tick-b");
+            chip.nameEl.classList.add(chip.flip ? "is-tick-a" : "is-tick-b");
+        }
+
+        creation.ticks += 1;
+        if (creation.ticks % 5 === 0 && creation.lanes.length > 0) {
+            const laneIndex = Math.floor(Math.random() * creation.lanes.length);
+            const laneChips = creation.lanes[laneIndex];
+            if (laneChips.length > 1) {
+                const current = creation.hotIndices[laneIndex];
+                const next = (current + 1 + Math.floor(Math.random() * (laneChips.length - 1))) % laneChips.length;
+                laneChips[current].slot.classList.remove("is-hot");
+                laneChips[next].slot.classList.add("is-hot");
+                creation.hotIndices[laneIndex] = next;
+            }
+        }
+    }
+
+    function updateShuffleFrame(now) {
+        const creation = groupCreation;
+        if (!creation) return;
+
+        const elapsed = Math.max(0, now - creation.startTime);
+        const ratio = Math.min(elapsed / creation.duration, 1);
+        const percent = Math.min(100, Math.round(ratio * 100));
+
+        dom.shuffleProgressBar.style.width = `${ratio * 100}%`;
+        dom.shufflePercent.textContent = `${percent}%`;
+
+        if (!creation.reduced && now - creation.lastTickAt >= creation.tickGap) {
+            creation.lastTickAt = now;
+            tickShuffleNames(creation);
+
+            if (ratio > 0.82) {
+                creation.tickGap = 190;
+            } else if (ratio > 0.58) {
+                creation.tickGap = 135;
+            } else {
+                creation.tickGap = 95;
+            }
+        }
+
+        if (ratio < 1) {
+            creation.frameId = window.requestAnimationFrame(updateShuffleFrame);
+        }
+    }
+
+    function startGroupCreation(groups, groupCount, isRegenerate) {
+        const names = state.members.map((member) => memberTools.memberName(member)).filter(Boolean);
+        const reduced = prefersReducedMotion();
+        const duration = reduced ? SHUFFLE_REDUCED_MS : SHUFFLE_DURATION_MS;
+        const loadingButton = isRegenerate ? dom.regenerateBtn : dom.generateBtn;
+        const loadingLabel = isRegenerate ? "Mengacak ulang..." : "Mengacak nama...";
+        const countText = `${names.length} nama`;
+        const groupText = `${groupCount} kelompok`;
+        const shuffle = buildShuffleLanes(groups, names);
+
+        groupCreation = {
+            groups,
+            groupCount,
+            isRegenerate,
+            names,
+            chips: shuffle.chips,
+            lanes: shuffle.lanes,
+            hotIndices: shuffle.hotIndices,
+            ticks: 0,
+            loadingButton,
+            duration,
+            reduced,
+            startTime: performance.now(),
+            lastTickAt: -Infinity,
+            tickGap: 95,
+            frameId: null,
+            finishTimer: null
+        };
+
+        dom.shuffleKicker.textContent = isRegenerate ? "Mengacak ulang" : "Sedang mengacak";
+        dom.shuffleTitle.textContent = isRegenerate
+            ? `Mengacak ulang ${countText} ke dalam ${groupText}...`
+            : `Mengacak ${countText} menjadi ${groupText}...`;
+        dom.shuffleFoot.textContent = "Nama dipilih secara acak dan jumlah anggota tiap kelompok diseimbangkan otomatis.";
+        dom.shufflePercent.textContent = "0%";
+        dom.shuffleProgressBar.style.width = "0%";
+
+        dom.shuffleStage.hidden = false;
+        dom.resultsEmpty.hidden = true;
+        dom.groupsGrid.hidden = true;
+        dom.resultStatus.hidden = true;
+        dom.resultHint.hidden = true;
+        dom.staleBanner.hidden = true;
+        dom.resultActions.hidden = state.groups.length === 0;
+        dom.resultMeta.textContent = "Sedang mengacak nama dan menyusun kelompok...";
+        dom.resultsSection.setAttribute("aria-busy", "true");
+
+        lockGroupingControls();
+        setButtonLoading(loadingButton, true, loadingLabel);
+
+        dom.shuffleStatus.textContent = isRegenerate
+            ? `Sedang mengacak ulang ${countText} menjadi ${groupText}. Mohon tunggu.`
+            : `Sedang mengacak ${countText} menjadi ${groupText}. Mohon tunggu.`;
+
+        scrollToResults();
+
+        groupCreation.frameId = window.requestAnimationFrame(updateShuffleFrame);
+        groupCreation.finishTimer = window.setTimeout(finishGroupCreation, duration + 70);
+    }
+
+    function revealGroupCards() {
+        if (prefersReducedMotion()) return;
+
+        dom.groupsGrid.querySelectorAll(".group-card").forEach((card, index) => {
+            card.classList.add("is-revealing");
+            card.style.setProperty("--reveal-index", String(Math.min(index, 8)));
+
+            card.addEventListener("animationend", (event) => {
+                if (event.target !== card || event.animationName !== "group-card-in") return;
+                card.classList.remove("is-revealing");
+                card.style.removeProperty("--reveal-index");
+            });
+        });
+    }
+
+    function finishGroupCreation() {
+        const creation = groupCreation;
+        if (!creation) return;
+
+        groupCreation = null;
+        window.cancelAnimationFrame(creation.frameId);
+        window.clearTimeout(creation.finishTimer);
+
+        dom.shuffleProgressBar.style.width = "100%";
+        dom.shufflePercent.textContent = "100%";
+        dom.shuffleStage.hidden = true;
+        dom.shuffleLanes.replaceChildren();
+        dom.shuffleStatus.textContent = "";
+        dom.resultsSection.removeAttribute("aria-busy");
+
+        unlockGroupingControls();
+        setButtonLoading(creation.loadingButton, false);
+
+        const upsert = historyTools.upsert(state.history, state.activeSessionId, {
+            members: state.members,
+            groupCount: creation.groupCount,
+            groups: creation.groups
+        });
+
+        state.groupCount = creation.groupCount;
+        state.groups = creation.groups;
+        state.history = upsert.history;
+        state.activeSessionId = upsert.session.id;
+        editingGroupIndex = null;
+        editingMemberIndex = null;
+
+        persist();
+        renderAll();
+        revealGroupCards();
+
+        notify(
+            creation.isRegenerate
+                ? "Kelompok diacak ulang dan sesi diperbarui."
+                : upsert.updated
+                    ? "Kelompok dibuat ulang dan sesi yang sama diperbarui."
+                    : "Kelompok berhasil dibuat dan ditambahkan ke riwayat.",
+            "success"
+        );
+    }
+
     function generateGroups(isRegenerate) {
+        if (groupCreation) return;
+
         if (state.members.length === 0) {
             const pending = memberTools.analyze(dom.memberInput.value, state.members);
             const message = pending.newNames.length > 0
@@ -1023,31 +1431,7 @@
             return;
         }
 
-        const upsert = historyTools.upsert(state.history, state.activeSessionId, {
-            members: state.members,
-            groupCount,
-            groups
-        });
-
-        state.groupCount = groupCount;
-        state.groups = groups;
-        state.history = upsert.history;
-        state.activeSessionId = upsert.session.id;
-        editingGroupIndex = null;
-        editingMemberIndex = null;
-
-        persist();
-        renderAll();
-        scrollToResults();
-
-        notify(
-            isRegenerate
-                ? "Kelompok diacak ulang dan sesi diperbarui."
-                : upsert.updated
-                    ? "Kelompok dibuat ulang dan sesi yang sama diperbarui."
-                    : "Kelompok berhasil dibuat dan ditambahkan ke riwayat.",
-            "success"
-        );
+        startGroupCreation(groups, groupCount, Boolean(isRegenerate));
     }
 
     async function copyAllResults() {
@@ -1306,6 +1690,337 @@
         saveGroupName(index, input ? input.value : "");
     }
 
+    function eventTargetElement(event) {
+        if (event.target instanceof Element) return event.target;
+        return event.target && event.target.parentElement ? event.target.parentElement : null;
+    }
+
+    function resolveDropTarget(element, clientY, card) {
+        const groupIndex = Number(card.dataset.groupIndex);
+        const group = state.groups[groupIndex];
+        if (!group) return null;
+
+        const memberItem = element ? element.closest(".group-member") : null;
+
+        if (memberItem && card.contains(memberItem)) {
+            const memberIndex = Number(memberItem.dataset.memberIndex);
+            const rect = memberItem.getBoundingClientRect();
+            const after = clientY >= rect.top + rect.height / 2;
+
+            return {
+                groupIndex,
+                insertIndex: memberIndex + (after ? 1 : 0),
+                memberItem,
+                after
+            };
+        }
+
+        return {
+            groupIndex,
+            insertIndex: group.members.length,
+            memberItem: null,
+            after: false
+        };
+    }
+
+    function clearDropHighlight() {
+        dom.groupsGrid.querySelectorAll(".is-drop-target, .is-drop-before, .is-drop-after").forEach((element) => {
+            element.classList.remove("is-drop-target", "is-drop-before", "is-drop-after");
+        });
+    }
+
+    function resetDragState() {
+        dragState = null;
+        dom.groupsGrid.classList.remove("is-dragging-member");
+        dom.groupsGrid.querySelectorAll(".is-dragging, .is-drop-target, .is-drop-before, .is-drop-after").forEach((element) => {
+            element.classList.remove("is-dragging", "is-drop-target", "is-drop-before", "is-drop-after");
+        });
+    }
+
+    function highlightDropTarget(card, target, actionable) {
+        clearDropHighlight();
+        if (!actionable) return;
+
+        card.classList.add("is-drop-target");
+        if (target.memberItem) {
+            target.memberItem.classList.add(target.after ? "is-drop-after" : "is-drop-before");
+        }
+    }
+
+    function handleGroupsDragStart(event) {
+        const element = eventTargetElement(event);
+        const item = element ? element.closest(".group-member") : null;
+        if (!item || !dom.groupsGrid.contains(item)) return;
+
+        const groupIndex = Number(item.dataset.groupIndex);
+        const memberIndex = Number(item.dataset.memberIndex);
+        const group = state.groups[groupIndex];
+        const member = group ? group.members[memberIndex] : null;
+        if (!member) return;
+
+        dragState = { groupIndex, memberIndex };
+        dom.groupsGrid.classList.add("is-dragging-member");
+
+        if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", memberTools.memberName(member));
+        }
+
+        const draggedItem = item;
+        window.requestAnimationFrame(() => {
+            if (dragState && draggedItem.isConnected) draggedItem.classList.add("is-dragging");
+        });
+    }
+
+    function handleGroupsDragOver(event) {
+        if (!dragState) return;
+
+        const element = eventTargetElement(event);
+        const card = element ? element.closest(".group-card") : null;
+
+        if (!card || !dom.groupsGrid.contains(card)) {
+            clearDropHighlight();
+            return;
+        }
+
+        const target = resolveDropTarget(element, event.clientY, card);
+        if (!target) return;
+
+        const result = grouping.moveMember(
+            state.groups,
+            dragState.groupIndex,
+            dragState.memberIndex,
+            target.groupIndex,
+            target.insertIndex
+        );
+        const actionable = result.ok && result.changed;
+
+        event.preventDefault();
+        if (event.dataTransfer) {
+            event.dataTransfer.dropEffect = actionable ? "move" : "none";
+        }
+        highlightDropTarget(card, target, actionable);
+    }
+
+    function handleGroupsDragLeave(event) {
+        if (!dragState) return;
+        const related = event.relatedTarget;
+        if (related instanceof Node && dom.groupsGrid.contains(related)) return;
+        clearDropHighlight();
+    }
+
+    function handleGroupsDrop(event) {
+        if (!dragState) return;
+
+        const element = eventTargetElement(event);
+        const card = element ? element.closest(".group-card") : null;
+        if (!card || !dom.groupsGrid.contains(card)) {
+            resetDragState();
+            return;
+        }
+
+        event.preventDefault();
+
+        const source = dragState;
+        const target = resolveDropTarget(element, event.clientY, card);
+        resetDragState();
+
+        if (!target) return;
+        moveGroupMember(source.groupIndex, source.memberIndex, target.groupIndex, target.insertIndex, false);
+    }
+
+    function handleGroupsDragEnd() {
+        if (dragState) resetDragState();
+    }
+
+    function createTouchGhost(item) {
+        const rect = item.getBoundingClientRect();
+        const ghost = item.cloneNode(true);
+        ghost.classList.remove("is-dragging", "is-drop-before", "is-drop-after");
+        ghost.classList.add("group-member--ghost");
+        ghost.removeAttribute("draggable");
+        ghost.removeAttribute("tabindex");
+        ghost.removeAttribute("data-group-index");
+        ghost.removeAttribute("data-member-index");
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.style.width = `${rect.width}px`;
+        document.body.appendChild(ghost);
+        return ghost;
+    }
+
+    function updateTouchGhost() {
+        if (!touchDrag || !touchDrag.ghost) return;
+        touchDrag.ghost.style.left = `${touchDrag.pointX}px`;
+        touchDrag.ghost.style.top = `${touchDrag.pointY - 24}px`;
+    }
+
+    function findTouchDropTarget() {
+        const under = document.elementFromPoint(touchDrag.pointX, touchDrag.pointY);
+        const card = under && under.closest ? under.closest(".group-card") : null;
+        if (!card || !dom.groupsGrid.contains(card)) return null;
+
+        const target = resolveDropTarget(under, touchDrag.pointY, card);
+        return target ? { card, target } : null;
+    }
+
+    function updateTouchDropTarget() {
+        if (!touchDrag || !touchDrag.ghost) return;
+
+        const found = findTouchDropTarget();
+        touchDrag.dropTarget = found ? found.target : null;
+
+        if (!found) {
+            clearDropHighlight();
+            return;
+        }
+
+        const result = grouping.moveMember(
+            state.groups,
+            touchDrag.groupIndex,
+            touchDrag.memberIndex,
+            found.target.groupIndex,
+            found.target.insertIndex
+        );
+        highlightDropTarget(found.card, found.target, result.ok && result.changed);
+    }
+
+    function stopTouchScrollLoop() {
+        if (touchDrag && touchDrag.scrollFrame !== null) {
+            window.cancelAnimationFrame(touchDrag.scrollFrame);
+            touchDrag.scrollFrame = null;
+        }
+    }
+
+    function startTouchScrollLoop() {
+        if (!touchDrag || touchDrag.scrollFrame !== null) return;
+
+        const step = () => {
+            if (!touchDrag || !touchDrag.ghost) return;
+            touchDrag.scrollFrame = null;
+
+            const edge = 72;
+            let delta = 0;
+            if (touchDrag.pointY < edge) {
+                delta = -Math.ceil((edge - touchDrag.pointY) / 6);
+            } else if (touchDrag.pointY > window.innerHeight - edge) {
+                delta = Math.ceil((touchDrag.pointY - (window.innerHeight - edge)) / 6);
+            }
+
+            if (delta !== 0) {
+                const before = window.scrollY;
+                window.scrollBy({ top: delta, left: 0, behavior: "instant" });
+                if (window.scrollY !== before) {
+                    updateTouchGhost();
+                    updateTouchDropTarget();
+                }
+            }
+
+            touchDrag.scrollFrame = window.requestAnimationFrame(step);
+        };
+
+        touchDrag.scrollFrame = window.requestAnimationFrame(step);
+    }
+
+    function cleanupTouchDrag() {
+        window.removeEventListener("pointermove", handleTouchDragMove);
+        window.removeEventListener("pointerup", handleTouchDragEnd);
+        window.removeEventListener("pointercancel", handleTouchDragCancel);
+
+        if (touchDrag) {
+            stopTouchScrollLoop();
+            if (touchDrag.ghost) touchDrag.ghost.remove();
+            if (touchDrag.item) touchDrag.item.classList.remove("is-dragging");
+        }
+
+        touchDrag = null;
+        dom.groupsGrid.classList.remove("is-dragging-member");
+        clearDropHighlight();
+    }
+
+    function handleGroupsPointerDown(event) {
+        if (event.pointerType === "mouse") return;
+
+        const element = eventTargetElement(event);
+        const grip = element ? element.closest(".group-member__grip") : null;
+        if (!grip || !dom.groupsGrid.contains(grip)) return;
+
+        const item = grip.closest(".group-member");
+        if (!item) return;
+
+        const groupIndex = Number(item.dataset.groupIndex);
+        const memberIndex = Number(item.dataset.memberIndex);
+        const group = state.groups[groupIndex];
+        if (!group || !group.members[memberIndex]) return;
+
+        if (touchDrag) cleanupTouchDrag();
+
+        touchDrag = {
+            pointerId: event.pointerId,
+            groupIndex,
+            memberIndex,
+            item,
+            ghost: null,
+            dropTarget: null,
+            pointX: event.clientX,
+            pointY: event.clientY,
+            startX: event.clientX,
+            startY: event.clientY,
+            scrollFrame: null
+        };
+
+        window.addEventListener("pointermove", handleTouchDragMove);
+        window.addEventListener("pointerup", handleTouchDragEnd);
+        window.addEventListener("pointercancel", handleTouchDragCancel);
+        event.preventDefault();
+    }
+
+    function handleTouchDragMove(event) {
+        if (!touchDrag || event.pointerId !== touchDrag.pointerId) return;
+
+        touchDrag.pointX = event.clientX;
+        touchDrag.pointY = event.clientY;
+
+        if (!touchDrag.ghost) {
+            const distance = Math.hypot(touchDrag.pointX - touchDrag.startX, touchDrag.pointY - touchDrag.startY);
+            if (distance < 6) return;
+
+            touchDrag.ghost = createTouchGhost(touchDrag.item);
+            touchDrag.item.classList.add("is-dragging");
+            dom.groupsGrid.classList.add("is-dragging-member");
+            startTouchScrollLoop();
+        }
+
+        event.preventDefault();
+        updateTouchGhost();
+        updateTouchDropTarget();
+    }
+
+    function handleTouchDragEnd(event) {
+        if (!touchDrag || event.pointerId !== touchDrag.pointerId) return;
+
+        if (!touchDrag.ghost) {
+            cleanupTouchDrag();
+            return;
+        }
+
+        touchDrag.pointX = event.clientX;
+        touchDrag.pointY = event.clientY;
+        updateTouchDropTarget();
+
+        const source = { groupIndex: touchDrag.groupIndex, memberIndex: touchDrag.memberIndex };
+        const target = touchDrag.dropTarget;
+        cleanupTouchDrag();
+
+        if (target) {
+            moveGroupMember(source.groupIndex, source.memberIndex, target.groupIndex, target.insertIndex, false);
+        }
+    }
+
+    function handleTouchDragCancel(event) {
+        if (!touchDrag || event.pointerId !== touchDrag.pointerId) return;
+        cleanupTouchDrag();
+    }
+
     function handleInlineKeydown(event) {
         if (event.key !== "Escape") return;
 
@@ -1327,6 +2042,49 @@
             renderResults();
             focusGroupEdit(index);
         }
+    }
+
+    function handleGroupsKeydown(event) {
+        if (event.key === "Escape") {
+            handleInlineKeydown(event);
+            return;
+        }
+
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (editingGroupIndex !== null) return;
+
+        const element = eventTargetElement(event);
+        const item = element ? element.closest(".group-member") : null;
+        if (!item || !dom.groupsGrid.contains(item)) return;
+
+        const groupIndex = Number(item.dataset.groupIndex);
+        const memberIndex = Number(item.dataset.memberIndex);
+        const group = state.groups[groupIndex];
+        if (!group) return;
+
+        let targetGroupIndex = groupIndex;
+        let targetInsertIndex;
+
+        if (event.key === "ArrowUp") {
+            if (memberIndex === 0) return;
+            targetInsertIndex = memberIndex - 1;
+        } else if (event.key === "ArrowDown") {
+            if (memberIndex >= group.members.length - 1) return;
+            targetInsertIndex = memberIndex + 2;
+        } else if (event.key === "ArrowLeft") {
+            if (groupIndex === 0) return;
+            targetGroupIndex = groupIndex - 1;
+            targetInsertIndex = Math.min(memberIndex, state.groups[targetGroupIndex].members.length);
+        } else if (event.key === "ArrowRight") {
+            if (groupIndex >= state.groups.length - 1) return;
+            targetGroupIndex = groupIndex + 1;
+            targetInsertIndex = Math.min(memberIndex, state.groups[targetGroupIndex].members.length);
+        } else {
+            return;
+        }
+
+        event.preventDefault();
+        moveGroupMember(groupIndex, memberIndex, targetGroupIndex, targetInsertIndex, true);
     }
 
     function handleHistoryClick(event) {
@@ -1376,7 +2134,13 @@
 
         dom.groupsGrid.addEventListener("click", handleGroupsClick);
         dom.groupsGrid.addEventListener("submit", handleGroupsSubmit);
-        dom.groupsGrid.addEventListener("keydown", handleInlineKeydown);
+        dom.groupsGrid.addEventListener("keydown", handleGroupsKeydown);
+        dom.groupsGrid.addEventListener("dragstart", handleGroupsDragStart);
+        dom.groupsGrid.addEventListener("dragover", handleGroupsDragOver);
+        dom.groupsGrid.addEventListener("dragleave", handleGroupsDragLeave);
+        dom.groupsGrid.addEventListener("drop", handleGroupsDrop);
+        dom.groupsGrid.addEventListener("dragend", handleGroupsDragEnd);
+        dom.groupsGrid.addEventListener("pointerdown", handleGroupsPointerDown);
 
         dom.regenerateBtn.addEventListener("click", () => generateGroups(true));
         dom.copyAllBtn.addEventListener("click", copyAllResults);

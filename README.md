@@ -41,9 +41,12 @@ DeTim membagi daftar nama menjadi beberapa kelompok tugas secara acak dan seimba
 
 - Validasi jumlah kelompok: minimal 1, maksimal sama dengan jumlah anggota, dan hanya bilangan bulat.
 - Estimasi otomatis isi setiap kelompok sebelum pembagian dibuat.
+- Animasi pengacakan nama dan indikator loading saat kelompok dibuat atau diacak ulang, dengan durasi singkat dan tanpa goyangan saat `prefers-reduced-motion` aktif.
 - Pengacakan Fisher-Yates dengan pembagian seimbang. Selisih jumlah anggota antar kelompok maksimal satu.
 - Setiap anggota muncul tepat satu kali. Tidak ada anggota yang hilang atau terduplikasi.
 - Nama kelompok kustom dipertahankan saat acak ulang bila jumlah kelompok tetap sama.
+- Anggota dapat dipindahkan antarkelompok atau diurutkan ulang dengan seret dan lepas (drag & drop), termasuk lewat ikon titik di layar sentuh.
+- Pengguna keyboard dapat memfokuskan nama lalu memakai tombol panah untuk memindahkan anggota antar kelompok atau mengubah urutannya. Setiap kelompok selalu menyisakan minimal satu anggota.
 - Peringatan jelas ketika daftar anggota atau jumlah kelompok berubah setelah hasil dibuat.
 
 ### Ekspor dan berbagi
@@ -201,10 +204,11 @@ Server lokal hanya menyajikan berkas statis. Tidak ada backend aplikasi.
 3. Periksa daftar anggota. Gunakan tombol pensil untuk mengubah nama dan tombol hapus untuk membuang anggota.
 4. Tentukan jumlah kelompok. Angka harus bulat dan tidak melebihi jumlah anggota.
 5. Klik **Buat kelompok**. Hasil muncul sebagai kartu kelompok yang dapat disalin atau dicetak.
-6. Gunakan **Acak ulang** untuk susunan baru. Bila jumlah kelompok sama, nama kelompok yang sudah diubah tetap dipertahankan.
-7. Buka bagian **Riwayat** untuk menampilkan kembali sesi sebelumnya.
-8. Gunakan **Salin semua**, **Unduh TXT**, atau **Cetak** pada bagian hasil. Untuk PDF, pilih **Save as PDF** di dialog cetak browser.
-9. Gunakan **Reset sesi** untuk mengosongkan anggota dan hasil tanpa menghapus riwayat. Gunakan **Hapus semua data** untuk menghapus seluruh data DeTim, termasuk tema.
+6. Untuk mengubah anggota kelompok, seret nama ke kelompok lain atau ke posisi lain di kelompok yang sama. Di layar sentuh, seret ikon titik di kiri nama. Pengguna keyboard dapat memfokuskan nama lalu memakai tombol panah: kiri/kanan memindahkan ke kelompok sebelah, atas/bawah mengubah urutan. Perpindahan dapat diurungkan lewat notifikasi.
+7. Gunakan **Acak ulang** untuk susunan baru. Bila jumlah kelompok sama, nama kelompok yang sudah diubah tetap dipertahankan.
+8. Buka bagian **Riwayat** untuk menampilkan kembali sesi sebelumnya.
+9. Gunakan **Salin semua**, **Unduh TXT**, atau **Cetak** pada bagian hasil. Untuk PDF, pilih **Save as PDF** di dialog cetak browser.
+10. Gunakan **Reset sesi** untuk mengosongkan anggota dan hasil tanpa menghapus riwayat. Gunakan **Hapus semua data** untuk menghapus seluruh data DeTim, termasuk tema.
 
 Jika daftar anggota atau jumlah kelompok diubah setelah hasil dibuat, DeTim menandai hasil lama sebagai kedaluwarsa. Hasil lama tidak ditampilkan sebagai hasil terbaru. Klik **Acak ulang dengan data terbaru** untuk membuat susunan baru.
 
@@ -321,11 +325,12 @@ Tes logika inti dapat dijalankan dengan Node.js 20 atau lebih baru:
 node tests/core.test.cjs
 ```
 
-Saat ini: **26 passed, 0 failed**.
+Saat ini: **29 passed, 0 failed**.
 
 Tes tersebut mencakup:
 
 - pengacakan dan seluruh kombinasi ukuran kelompok,
+- pemindahan anggota antarkelompok dan pengurutan ulang tanpa mengosongkan kelompok,
 - validasi jumlah kelompok,
 - normalisasi nama dan deteksi duplikat,
 - edit dan hapus anggota,
