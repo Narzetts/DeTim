@@ -5,6 +5,7 @@
     const grouping = window.DeTim.grouping;
     const memberTools = window.DeTim.members;
     const historyTools = window.DeTim.history;
+    const classesTools = window.DeTim.classes;
     const exporter = window.DeTim.exporter;
 
     const byId = (id) => document.getElementById(id);
@@ -33,6 +34,9 @@
         membersEmpty: byId("membersEmpty"),
         clearMembersBtn: byId("clearMembersBtn"),
         configForm: byId("configForm"),
+        groupCountHeading: byId("groupCountHeading"),
+        groupModeSelect: byId("groupModeSelect"),
+        groupStepper: byId("groupStepper"),
         groupCountInput: byId("groupCountInput"),
         groupCountHint: byId("groupCountHint"),
         groupCountError: byId("groupCountError"),
@@ -44,6 +48,13 @@
         avoidPairsOption: byId("avoidPairsOption"),
         leaderOption: byId("leaderOption"),
         topicOption: byId("topicOption"),
+        customTopicsInput: byId("customTopicsInput"),
+        savedClassForm: byId("savedClassForm"),
+        savedClassNameInput: byId("savedClassNameInput"),
+        savedClassError: byId("savedClassError"),
+        savedClassesList: byId("savedClassesList"),
+        savedClassesEmpty: byId("savedClassesEmpty"),
+        savedClassesStatus: byId("savedClassesStatus"),
         ruleMemberA: byId("ruleMemberA"),
         ruleMemberB: byId("ruleMemberB"),
         ruleKind: byId("ruleKind"),
@@ -120,6 +131,7 @@
     let hasRenderedGroups = false;
     let suppressGroupMemberAnimation = false;
     let presentation = null;
+    let resultRevision = 0;
 
     function createIcon(name, className) {
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -181,15 +193,18 @@
         const pairs = (list) => (Array.isArray(list)
             ? list.filter((entry) => Array.isArray(entry)).map((entry) => [...entry])
             : []);
-        return {
+        const copy = {
             avoidRepeatedPairs: raw.avoidRepeatedPairs === true,
             leaders: raw.leaders === true,
-            topics: raw.topics === true,
-            rules: {
-                together: pairs(raw.rules && raw.rules.together),
-                separate: pairs(raw.rules && raw.rules.separate)
-            }
+            topics: raw.topics === true
         };
+        const customTopics = grouping.normalizeTopics(raw.customTopics);
+        if (customTopics.length > 0) copy.customTopics = customTopics;
+        copy.rules = {
+            together: pairs(raw.rules && raw.rules.together),
+            separate: pairs(raw.rules && raw.rules.separate)
+        };
+        return copy;
     }
 
     function optionsSignature(options) {
@@ -204,6 +219,7 @@
             raw.avoidRepeatedPairs === true ? "1" : "0",
             raw.leaders === true ? "1" : "0",
             raw.topics === true ? "1" : "0",
+            grouping.normalizeTopics(raw.customTopics).join("\u0001"),
             canonical(rules.together),
             canonical(rules.separate)
         ].join("|");
@@ -267,6 +283,7 @@
         dom.avoidPairsOption.checked = state.options.avoidRepeatedPairs === true;
         dom.leaderOption.checked = state.options.leaders === true;
         dom.topicOption.checked = state.options.topics === true;
+        dom.customTopicsInput.value = grouping.normalizeTopics(state.options.customTopics).join("\n");
 
         const previousA = dom.ruleMemberA.value;
         const previousB = dom.ruleMemberB.value;
@@ -537,6 +554,20 @@
 
     function normalizeGroupCount() {
         const present = attendingCount();
+        state.groupMode = state.groupMode === "perGroup" ? "perGroup" : "count";
+        state.maxPerGroup = Number.isInteger(state.maxPerGroup)
+            && Number.isSafeInteger(state.maxPerGroup)
+            && state.maxPerGroup >= 1
+            ? state.maxPerGroup
+            : (storage.DEFAULT_MAX_PER_GROUP || 5);
+
+        if (state.groupMode === "perGroup") {
+            state.groupCount = present > 0
+                ? grouping.groupCountForMaxPerGroup(present, state.maxPerGroup)
+                : 2;
+            return;
+        }
+
         if (present === 0) {
             state.groupCount = 2;
             return;
@@ -617,9 +648,26 @@
             return;
         }
 
-        const distribution = grouping.describeDistribution(presentCount, state.groupCount);
+        const isPerGroup = state.groupMode === "perGroup";
+        const groupCount = isPerGroup
+            ? grouping.groupCountForMaxPerGroup(presentCount, state.maxPerGroup)
+            : state.groupCount;
+        const distribution = grouping.describeDistribution(presentCount, groupCount);
         if (!distribution) {
-            dom.distributionHint.textContent = "Periksa jumlah kelompok.";
+            dom.distributionHint.textContent = isPerGroup
+                ? "Periksa maksimal orang per kelompok."
+                : "Periksa jumlah kelompok.";
+            return;
+        }
+
+        if (isPerGroup) {
+            const lead = `${groupLabel(groupCount)} · maksimal ${state.maxPerGroup} orang per kelompok. `;
+            if (distribution.min === distribution.max) {
+                dom.distributionHint.textContent = `${lead}Setiap kelompok berisi ${distribution.min} anggota.`;
+                return;
+            }
+
+            dom.distributionHint.textContent = `${lead}${distribution.largeGroups} kelompok berisi ${distribution.max} anggota, ${distribution.smallGroups} kelompok berisi ${distribution.min} anggota.`;
             return;
         }
 
@@ -759,14 +807,38 @@
         const total = state.members.length;
         const presentCount = attendingCount();
         const notPresentCount = total - presentCount;
-        const max = presentCount > 0 ? presentCount : 2;
+        const isPerGroup = state.groupMode === "perGroup";
+        const max = isPerGroup
+            ? Math.max(presentCount > 0 ? presentCount : 2, state.maxPerGroup)
+            : (presentCount > 0 ? presentCount : 2);
+        dom.groupModeSelect.value = isPerGroup ? "perGroup" : "count";
         dom.groupCountInput.max = String(max);
-        dom.groupCountInput.value = String(state.groupCount);
+        dom.groupCountInput.value = String(isPerGroup ? state.maxPerGroup : state.groupCount);
+        dom.groupCountHeading.textContent = isPerGroup
+            ? "Maksimal orang per kelompok"
+            : "Jumlah kelompok";
+        dom.groupStepper.setAttribute(
+            "aria-label",
+            isPerGroup ? "Maksimal orang per kelompok" : "Jumlah kelompok"
+        );
+        dom.decreaseGroups.setAttribute(
+            "aria-label",
+            isPerGroup ? "Kurangi maksimal orang per kelompok" : "Kurangi jumlah kelompok"
+        );
+        dom.increaseGroups.setAttribute(
+            "aria-label",
+            isPerGroup ? "Tambah maksimal orang per kelompok" : "Tambah jumlah kelompok"
+        );
 
         if (total === 0) {
             dom.groupCountHint.textContent = "Tambahkan anggota terlebih dahulu.";
         } else if (presentCount === 0) {
             dom.groupCountHint.textContent = "Semua anggota ditandai tidak hadir. Tandai minimal satu anggota hadir untuk membuat kelompok.";
+        } else if (isPerGroup) {
+            const absentNote = notPresentCount > 0
+                ? ` ${notPresentCount} anggota tidak hadir tidak ikut dibagi.`
+                : "";
+            dom.groupCountHint.textContent = `Jumlah kelompok dihitung otomatis dari ${presentCount} anggota hadir, dibulatkan ke atas.${absentNote}`;
         } else if (total === 1) {
             dom.groupCountHint.textContent = "Tersedia 1 kelompok untuk 1 anggota.";
         } else if (notPresentCount > 0) {
@@ -1141,11 +1213,64 @@
         }
     }
 
+    function renderSavedClasses() {
+        const saved = Array.isArray(state.savedClasses) ? state.savedClasses : [];
+        const hasSaved = saved.length > 0;
+        dom.savedClassesEmpty.hidden = hasSaved;
+        dom.savedClassesList.hidden = !hasSaved;
+        dom.savedClassesList.replaceChildren();
+
+        if (!hasSaved) return;
+
+        const fragment = document.createDocumentFragment();
+
+        saved.forEach((entry) => {
+            const row = createElement("li", "saved-class");
+            row.dataset.classId = entry.id;
+
+            const main = createElement("div", "saved-class__main");
+            main.appendChild(createElement("span", "saved-class__name", entry.name));
+
+            const attending = memberTools.attendingCount(entry.members);
+            const countText = attending < entry.members.length
+                ? `${memberLabel(entry.members.length)} (${attending} hadir)`
+                : memberLabel(entry.members.length);
+            const date = entry.updatedAt || entry.createdAt;
+            main.appendChild(createElement(
+                "p",
+                "saved-class__meta",
+                `${countText} · ${historyTools.formatDate(date)}`
+            ));
+
+            const actions = createElement("div", "saved-class__actions");
+
+            const load = createElement("button", "btn btn--secondary", "Muat");
+            load.type = "button";
+            load.dataset.action = "load-class";
+            load.dataset.classId = entry.id;
+            load.setAttribute("aria-label", `Muat daftar kelas ${entry.name}`);
+
+            const remove = createElement("button", "icon-button");
+            remove.type = "button";
+            remove.dataset.action = "delete-class";
+            remove.dataset.classId = entry.id;
+            remove.setAttribute("aria-label", `Hapus daftar kelas ${entry.name}`);
+            remove.appendChild(createIcon("i-trash"));
+
+            actions.append(load, remove);
+            row.append(main, actions);
+            fragment.appendChild(row);
+        });
+
+        dom.savedClassesList.replaceChildren(fragment);
+    }
+
     function renderAll() {
         renderStorageStatus();
         renderMembers();
         renderConfig();
         renderAdvancedOptions();
+        renderSavedClasses();
         updateInputPreview();
         renderResults();
         renderHistory();
@@ -1456,6 +1581,25 @@
         focusGroupEdit(index);
     }
 
+    function validateGroupInput(raw) {
+        const presentCount = attendingCount();
+
+        if (state.groupMode === "perGroup") {
+            const result = grouping.validateMaxPerGroup(raw, presentCount);
+            if (!result.ok) return { ok: false, message: result.message };
+            return {
+                ok: true,
+                value: result.value,
+                maxPerGroup: result.value,
+                groupCount: grouping.groupCountForMaxPerGroup(presentCount, result.value)
+            };
+        }
+
+        const result = grouping.validateGroupCount(raw, presentCount);
+        if (!result.ok) return { ok: false, message: result.message };
+        return { ok: true, value: result.value, groupCount: result.value };
+    }
+
     function handleGroupCountInput() {
         clearGroupError();
 
@@ -1472,13 +1616,17 @@
 
         const raw = dom.groupCountInput.value.trim();
         if (!raw) {
-            dom.distributionHint.textContent = "Isi jumlah kelompok untuk melihat pembagian.";
+            dom.distributionHint.textContent = state.groupMode === "perGroup"
+                ? "Isi maksimal orang per kelompok untuk melihat pembagian."
+                : "Isi jumlah kelompok untuk melihat pembagian.";
             return;
         }
 
-        const result = grouping.validateGroupCount(raw, presentCount);
+        const result = validateGroupInput(raw);
         if (!result.ok) {
-            dom.distributionHint.textContent = "Periksa jumlah kelompok.";
+            dom.distributionHint.textContent = state.groupMode === "perGroup"
+                ? "Periksa maksimal orang per kelompok."
+                : "Periksa jumlah kelompok.";
             dom.groupCountError.textContent = result.message;
             dom.groupCountError.hidden = false;
             dom.groupCountInput.classList.add("is-invalid");
@@ -1486,7 +1634,12 @@
             return;
         }
 
-        state.groupCount = result.value;
+        if (state.groupMode === "perGroup") {
+            state.maxPerGroup = result.maxPerGroup;
+            state.groupCount = result.groupCount;
+        } else {
+            state.groupCount = result.groupCount;
+        }
         updateDistributionPreview();
         updateResultStaleness();
         persist();
@@ -1501,18 +1654,27 @@
         const presentCount = attendingCount();
         if (presentCount === 0) {
             clearGroupError();
-            dom.groupCountInput.value = String(state.groupCount);
+            dom.groupCountInput.value = String(
+                state.groupMode === "perGroup" ? state.maxPerGroup : state.groupCount
+            );
             return;
         }
 
-        const result = grouping.validateGroupCount(dom.groupCountInput.value, presentCount);
+        const result = validateGroupInput(dom.groupCountInput.value);
         if (!result.ok) {
             showGroupError(result.message, false);
             return;
         }
 
-        const changed = state.groupCount !== result.value;
-        state.groupCount = result.value;
+        let changed = false;
+        if (state.groupMode === "perGroup") {
+            changed = state.maxPerGroup !== result.maxPerGroup;
+            state.maxPerGroup = result.maxPerGroup;
+            state.groupCount = result.groupCount;
+        } else {
+            changed = state.groupCount !== result.groupCount;
+            state.groupCount = result.groupCount;
+        }
         dom.groupCountInput.value = String(result.value);
         clearGroupError();
         updateDistributionPreview();
@@ -1522,14 +1684,37 @@
     }
 
     function stepGroupCount(delta) {
+        const isPerGroup = state.groupMode === "perGroup";
         const parsed = /^\d+$/.test(dom.groupCountInput.value.trim())
             ? Number(dom.groupCountInput.value.trim())
-            : state.groupCount;
+            : null;
+        const fallback = isPerGroup ? state.maxPerGroup : state.groupCount;
+        const current = Number.isSafeInteger(parsed) ? parsed : fallback;
         const presentCount = attendingCount();
-        const max = presentCount > 0 ? presentCount : 2;
-        const next = Math.min(Math.max(parsed + delta, 1), max);
 
-        state.groupCount = next;
+        if (isPerGroup) {
+            const max = Math.max(presentCount > 0 ? presentCount : 2, current);
+            const next = Math.min(Math.max(current + delta, 1), max);
+            state.maxPerGroup = next;
+            state.groupCount = presentCount > 0
+                ? grouping.groupCountForMaxPerGroup(presentCount, next)
+                : 2;
+        } else {
+            const max = presentCount > 0 ? presentCount : 2;
+            state.groupCount = Math.min(Math.max(current + delta, 1), max);
+        }
+
+        clearGroupError();
+        persist();
+        renderConfig();
+        updateResultStaleness();
+    }
+
+    function handleGroupModeChange() {
+        const mode = dom.groupModeSelect.value === "perGroup" ? "perGroup" : "count";
+        if (state.groupMode === mode) return;
+        state.groupMode = mode;
+        normalizeGroupCount();
         clearGroupError();
         persist();
         renderConfig();
@@ -1582,6 +1767,7 @@
             ".workspace-members select",
             "#configForm input",
             "#configForm select",
+            "#configForm textarea",
             "#configForm button",
             "#resultActions button",
             "#staleBanner button",
@@ -1725,7 +1911,25 @@
         }
     }
 
-    function startGroupCreation(groups, groupCount, isRegenerate) {
+    function createPreviousGenerationSnapshot() {
+        if (state.groups.length === 0) return null;
+
+        const activeSession = historyTools.find(state.history, state.activeSessionId);
+        const source = activeSession
+            ? {
+                ...state,
+                groupCount: activeSession.groupCount,
+                groupMode: activeSession.groupMode,
+                maxPerGroup: activeSession.maxPerGroup
+            }
+            : {
+                ...state,
+                groupCount: state.groups.length
+            };
+        return historyTools.createGenerationSnapshot(source);
+    }
+
+    function startGroupCreation(groups, groupCount, isRegenerate, previousState) {
         const loadingButton = isRegenerate ? dom.regenerateBtn : dom.generateBtn;
 
         if (prefersReducedMotion()) {
@@ -1733,6 +1937,7 @@
                 groups,
                 groupCount,
                 isRegenerate,
+                previousState,
                 loadingButton,
                 frameId: null,
                 finishTimer: null
@@ -1755,6 +1960,7 @@
             groups,
             groupCount,
             isRegenerate,
+            previousState,
             names,
             chips: shuffle.chips,
             lanes: shuffle.lanes,
@@ -1825,6 +2031,8 @@
         const creation = groupCreation;
         if (!creation) return;
         const skipped = Boolean(options && options.skipped);
+        const previousState = creation.previousState || null;
+        const canUndo = Boolean(previousState);
 
         groupCreation = null;
         window.cancelAnimationFrame(creation.frameId);
@@ -1845,6 +2053,8 @@
         const upsert = historyTools.upsert(state.history, state.activeSessionId, {
             members: state.members,
             groupCount: creation.groupCount,
+            groupMode: state.groupMode,
+            maxPerGroup: state.maxPerGroup,
             groups: creation.groups,
             options: state.options
         });
@@ -1869,14 +2079,41 @@
             dom.resultsTitle.focus({ preventScroll: true });
         }
 
-        notify(
-            creation.isRegenerate
-                ? "Kelompok diacak ulang dan sesi diperbarui."
-                : upsert.updated
-                    ? "Kelompok dibuat ulang dan sesi yang sama diperbarui."
-                    : "Kelompok berhasil dibuat dan ditambahkan ke riwayat.",
-            "success"
-        );
+        resultRevision += 1;
+        const revision = resultRevision;
+        const message = creation.isRegenerate
+            ? "Kelompok diacak ulang dan sesi diperbarui."
+            : upsert.updated
+                ? "Kelompok dibuat ulang dan sesi yang sama diperbarui."
+                : "Kelompok berhasil dibuat dan ditambahkan ke riwayat.";
+        const toastOptions = { duration: canUndo ? 8000 : undefined };
+
+        if (canUndo && previousState) {
+            toastOptions.action = {
+                label: "Urungkan",
+                onClick: () => {
+                    if (resultRevision !== revision) {
+                        notify("Hasil sudah berubah lagi sehingga tidak dapat diurungkan.", "warning");
+                        return;
+                    }
+
+                    state.groups = previousState.groups;
+                    state.groupCount = previousState.groupCount;
+                    state.groupMode = previousState.groupMode;
+                    state.maxPerGroup = previousState.maxPerGroup;
+                    state.history = previousState.history;
+                    state.activeSessionId = previousState.activeSessionId;
+                    editingGroupIndex = null;
+                    editingMemberIndex = null;
+                    resultRevision += 1;
+                    persist();
+                    renderAll();
+                    notify("Pengacakan diurungkan. Hasil sebelumnya dikembalikan.", "info");
+                }
+            };
+        }
+
+        notify(message, "success", toastOptions);
     }
 
     function generateGroups(isRegenerate) {
@@ -1907,14 +2144,27 @@
             return;
         }
 
-        const countResult = grouping.validateGroupCount(dom.groupCountInput.value, attending.length);
-        if (!countResult.ok) {
-            showGroupError(countResult.message);
-            notify(countResult.message, "error");
-            return;
+        let groupCount;
+        let nextMaxPerGroup = state.maxPerGroup;
+        if (state.groupMode === "perGroup") {
+            const sizeResult = grouping.validateMaxPerGroup(dom.groupCountInput.value, attending.length);
+            if (!sizeResult.ok) {
+                showGroupError(sizeResult.message);
+                notify(sizeResult.message, "error");
+                return;
+            }
+            nextMaxPerGroup = sizeResult.value;
+            groupCount = grouping.groupCountForMaxPerGroup(attending.length, nextMaxPerGroup);
+        } else {
+            const countResult = grouping.validateGroupCount(dom.groupCountInput.value, attending.length);
+            if (!countResult.ok) {
+                showGroupError(countResult.message);
+                notify(countResult.message, "error");
+                return;
+            }
+            groupCount = countResult.value;
         }
 
-        const groupCount = countResult.value;
         const preservedNames = state.groups.length === groupCount
             ? state.groups.map((group) => group.name)
             : null;
@@ -1932,7 +2182,8 @@
             rules: state.options.rules,
             pairCounts,
             leaders: state.options.leaders === true,
-            topics: state.options.topics === true
+            topics: state.options.topics === true,
+            customTopics: grouping.normalizeTopics(state.options.customTopics)
         };
 
         let groups;
@@ -1953,7 +2204,10 @@
             return;
         }
 
-        startGroupCreation(groups, groupCount, Boolean(isRegenerate));
+        const previousState = createPreviousGenerationSnapshot();
+        if (state.groupMode === "perGroup") state.maxPerGroup = nextMaxPerGroup;
+        state.groupCount = groupCount;
+        startGroupCreation(groups, groupCount, Boolean(isRegenerate), previousState);
     }
 
     async function copyAllResults() {
@@ -2100,7 +2354,7 @@
         const summary = `${memberCount} anggota dan ${historyCount} sesi riwayat`;
         const confirmed = await confirmAction({
             title: "Impor data JSON?",
-            message: `Data saat ini akan ditimpa dengan cadangan berisi ${summary}, termasuk hasil kelompok, opsi lanjutan, dan tema. Tindakan ini tidak dapat dibatalkan.`,
+            message: `Data saat ini akan ditimpa dengan cadangan berisi ${summary}, daftar kelas tersimpan, hasil kelompok, opsi lanjutan, dan tema. Tindakan ini tidak dapat dibatalkan.`,
             confirmLabel: "Impor dan timpa",
             tone: "danger"
         });
@@ -2117,6 +2371,7 @@
         dom.printView.replaceChildren();
         clearMemberError();
         clearGroupError();
+        clearSavedClassError();
         readWarning = null;
         lastStorageCode = null;
         storageIssue = null;
@@ -2155,6 +2410,111 @@
         persist();
         renderAll();
         notify("Semua anggota dihapus.", "success");
+    }
+
+    function clearSavedClassError() {
+        dom.savedClassError.hidden = true;
+        dom.savedClassError.textContent = "";
+        dom.savedClassNameInput.classList.remove("is-invalid");
+        dom.savedClassNameInput.removeAttribute("aria-invalid");
+    }
+
+    function showSavedClassError(message) {
+        dom.savedClassError.textContent = message;
+        dom.savedClassError.hidden = false;
+        dom.savedClassNameInput.classList.add("is-invalid");
+        dom.savedClassNameInput.setAttribute("aria-invalid", "true");
+    }
+
+    function handleSaveClassSubmit(event) {
+        event.preventDefault();
+        const result = classesTools.save(
+            state.savedClasses,
+            dom.savedClassNameInput.value,
+            state.members
+        );
+
+        if (!result.ok) {
+            showSavedClassError(result.message);
+            notify(result.message, "error");
+            dom.savedClassNameInput.focus();
+            return;
+        }
+
+        state.savedClasses = result.savedClasses;
+        dom.savedClassNameInput.value = "";
+        clearSavedClassError();
+        persist();
+        renderSavedClasses();
+        dom.savedClassesStatus.textContent = `Daftar kelas "${result.savedClass.name}" disimpan.`;
+        notify(`Daftar kelas "${result.savedClass.name}" disimpan.`, "success");
+        dom.savedClassNameInput.focus();
+    }
+
+    function loadSavedClass(classId) {
+        const entry = classesTools.find(state.savedClasses, classId);
+        if (!entry) {
+            notify("Daftar kelas tidak ditemukan.", "error");
+            return;
+        }
+
+        state.members = entry.members.map((member) => memberTools.copyMember(member));
+        normalizeGroupCount();
+        normalizeStateOptions();
+        editingMemberIndex = null;
+        dom.memberInput.value = "";
+        clearMemberError();
+        persist();
+        renderAll();
+        dom.savedClassesStatus.textContent = `Daftar kelas "${entry.name}" dimuat: ${memberLabel(entry.members.length)}.`;
+        notify(`Daftar kelas "${entry.name}" dimuat: ${memberLabel(entry.members.length)}.`, "success");
+    }
+
+    async function deleteSavedClass(classId) {
+        const entry = classesTools.find(state.savedClasses, classId);
+        if (!entry) {
+            notify("Daftar kelas tidak ditemukan.", "error");
+            return;
+        }
+
+        const confirmed = await confirmAction({
+            title: "Hapus daftar kelas?",
+            message: `Daftar kelas "${entry.name}" (${memberLabel(entry.members.length)}) akan dihapus dari daftar tersimpan.`,
+            confirmLabel: "Hapus daftar"
+        });
+        if (!confirmed) return;
+
+        state.savedClasses = classesTools.remove(state.savedClasses, classId);
+        persist();
+        renderSavedClasses();
+        dom.savedClassesStatus.textContent = `Daftar kelas "${entry.name}" dihapus.`;
+        notify(`Daftar kelas "${entry.name}" dihapus.`, "success");
+
+        const nextButton = dom.savedClassesList.querySelector("button");
+        if (nextButton) nextButton.focus();
+        else dom.savedClassNameInput.focus();
+    }
+
+    function handleSavedClassesClick(event) {
+        const button = event.target.closest("button[data-action]");
+        if (!button || !dom.savedClassesList.contains(button)) return;
+
+        const classId = button.dataset.classId;
+        if (button.dataset.action === "load-class") {
+            loadSavedClass(classId);
+        } else if (button.dataset.action === "delete-class") {
+            deleteSavedClass(classId);
+        }
+    }
+
+    function handleCustomTopicsInput() {
+        const customTopics = grouping.normalizeTopics(dom.customTopicsInput.value);
+        state.options = grouping.normalizeOptions({
+            ...state.options,
+            customTopics
+        }, state.members);
+        persist();
+        updateResultStaleness();
     }
 
     async function deleteSession(sessionId) {
@@ -2207,6 +2567,11 @@
 
         state.members = session.members.map((member) => memberTools.copyMember(member));
         state.groupCount = session.groupCount;
+        state.groupMode = session.groupMode === "perGroup" ? "perGroup" : "count";
+        state.maxPerGroup = Number.isInteger(session.maxPerGroup) && session.maxPerGroup >= 1
+            ? session.maxPerGroup
+            : (storage.DEFAULT_MAX_PER_GROUP || 5);
+        normalizeGroupCount();
         state.options = grouping.normalizeOptions(session.options, state.members);
         state.groups = session.groups.map((group) => {
             const copy = {
@@ -2251,7 +2616,7 @@
     async function resetSession() {
         const confirmed = await confirmAction({
             title: "Reset sesi saat ini?",
-            message: "Daftar anggota, hasil kelompok, jumlah kelompok, dan opsi lanjutan akan dikosongkan. Riwayat dan tema tetap disimpan.",
+            message: "Daftar anggota, hasil kelompok, jumlah kelompok, mode pembagian, dan opsi lanjutan akan dikosongkan. Riwayat, daftar kelas tersimpan, dan tema tetap disimpan.",
             confirmLabel: "Reset sesi",
             tone: "primary"
         });
@@ -2260,6 +2625,8 @@
         state.members = [];
         state.groups = [];
         state.groupCount = 2;
+        state.groupMode = "count";
+        state.maxPerGroup = storage.DEFAULT_MAX_PER_GROUP || 5;
         state.activeSessionId = null;
         state.options = grouping.defaultOptions();
         editingMemberIndex = null;
@@ -2268,6 +2635,7 @@
         dom.memberGenderInput.value = "";
         clearMemberError();
         clearGroupError();
+        clearSavedClassError();
         persist();
         renderAll();
         notify("Sesi saat ini direset.", "success");
@@ -2276,7 +2644,7 @@
     async function deleteAllData() {
         const confirmed = await confirmAction({
             title: "Hapus semua data DeTim?",
-            message: "Daftar anggota, hasil, riwayat, dan preferensi tema akan dihapus dari perangkat ini. Tindakan ini tidak dapat dibatalkan.",
+            message: "Daftar anggota, daftar kelas tersimpan, hasil, riwayat, dan preferensi tema akan dihapus dari perangkat ini. Tindakan ini tidak dapat dibatalkan.",
             confirmLabel: "Hapus semua data"
         });
         if (!confirmed) return;
@@ -2291,6 +2659,7 @@
         dom.printView.replaceChildren();
         clearMemberError();
         clearGroupError();
+        clearSavedClassError();
         applyTheme("light", false);
         readWarning = null;
         lastStorageCode = null;
@@ -3156,10 +3525,12 @@
         dom.groupCountInput.addEventListener("blur", handleGroupCountBlur);
         dom.decreaseGroups.addEventListener("click", () => stepGroupCount(-1));
         dom.increaseGroups.addEventListener("click", () => stepGroupCount(1));
+        dom.groupModeSelect.addEventListener("change", handleGroupModeChange);
 
         dom.avoidPairsOption.addEventListener("change", handleOptionToggle);
         dom.leaderOption.addEventListener("change", handleOptionToggle);
         dom.topicOption.addEventListener("change", handleOptionToggle);
+        dom.customTopicsInput.addEventListener("input", handleCustomTopicsInput);
         dom.addRuleBtn.addEventListener("click", handleAddRule);
         dom.rulesList.addEventListener("click", handleRulesClick);
         [dom.ruleMemberA, dom.ruleMemberB, dom.ruleKind].forEach((select) => {
@@ -3170,6 +3541,9 @@
         dom.membersList.addEventListener("submit", handleMembersSubmit);
         dom.membersList.addEventListener("keydown", handleInlineKeydown);
         dom.clearMembersBtn.addEventListener("click", clearMembers);
+        dom.savedClassForm.addEventListener("submit", handleSaveClassSubmit);
+        dom.savedClassNameInput.addEventListener("input", clearSavedClassError);
+        dom.savedClassesList.addEventListener("click", handleSavedClassesClick);
 
         dom.groupsGrid.addEventListener("click", handleGroupsClick);
         dom.groupsGrid.addEventListener("submit", handleGroupsSubmit);

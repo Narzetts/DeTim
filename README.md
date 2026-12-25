@@ -33,7 +33,8 @@ DeTim membagi daftar nama menjadi beberapa kelompok tugas secara acak dan seimba
 ### Input dan anggota
 
 - Input massal dengan satu nama per baris. Spasi berlebih dirapikan dan baris kosong diabaikan.
-- Deteksi nama ganda tanpa membedakan huruf besar dan kecil.
+- Jenis kelamin dapat diisi langsung per baris dengan akhiran koma `L`/`P` atau `Laki-laki`/`Perempuan` tanpa membedakan huruf besar-kecil. Nama tanpa akhiran memakai dropdown jenis kelamin; koma lain tetap bagian nama (misalnya `Budi, S.Pd`).
+- Deteksi nama ganda tanpa membedakan huruf besar dan kecil. Pratinjau nama ganda memakai nama tanpa akhiran jenis kelamin.
 - Tambah, ubah, hapus, dan bersihkan anggota.
 - Penghapusan anggota dapat diurungkan lewat notifikasi.
 - Tanda **tidak hadir** per anggota. Anggota tetap tersimpan di daftar, tidak dihapus, dan tidak ikut dibagi saat kelompok dibuat.
@@ -41,9 +42,11 @@ DeTim membagi daftar nama menjadi beberapa kelompok tugas secara acak dan seimba
 ### Pembagian kelompok
 
 - Validasi jumlah kelompok: minimal 1, maksimal sama dengan jumlah anggota, dan hanya bilangan bulat.
-- Estimasi otomatis isi setiap kelompok sebelum pembagian dibuat.
+- Dua mode pembagian: berdasarkan **jumlah kelompok** (bawaan) atau berdasarkan **maksimal orang per kelompok**. Pada mode maksimal orang per kelompok, jumlah kelompok dihitung otomatis sebagai pembulatan ke atas dari jumlah anggota hadir dibagi angka tersebut.
+- Estimasi otomatis isi setiap kelompok sebelum pembagian dibuat, termasuk jumlah kelompok hasil perhitungan pada mode maksimal orang per kelompok.
 - Animasi pengacakan nama dan indikator loading saat kelompok dibuat atau diacak ulang, dengan durasi singkat. Animasi dapat dilewati lewat tombol **Lewati animasi** atau tombol Escape, lalu fokus berpindah ke judul hasil.
 - Pengacakan Fisher-Yates dengan pembagian seimbang. Selisih jumlah anggota antar kelompok maksimal satu.
+- Hasil **Buat kelompok** atau **Acak ulang** yang menimpa hasil sebelumnya menampilkan tombol **Urungkan** pada notifikasi. Tombol tersebut mengembalikan kelompok, jumlah kelompok, mode pembagian, riwayat, dan sesi aktif seperti semula.
 - Setiap anggota yang hadir muncul tepat satu kali. Tidak ada anggota yang hilang atau terduplikasi.
 - Kartu kelompok muncul bergiliran dengan animasi ringan setelah pembagian dibuat atau sesi riwayat dibuka.
 - Penambahan, penghapusan, dan perpindahan anggota dianimasikan halus tanpa menggeser fokus pengguna. Semua animasi dinonaktifkan saat `prefers-reduced-motion` aktif.
@@ -60,6 +63,7 @@ Panel lipat **Opsi lanjutan** tersedia di bawah pengaturan jumlah kelompok. Pili
 - **Aturan "harus bersama" dan "jangan sekelompok"** dapat ditambah dan dihapus untuk anggota yang hadir. Aturan ganda, bentrok, atau tidak masuk akal ditolak dengan pesan langsung. Jika aturan mustahil dipenuhi saat kelompok dibuat, panel terbuka dan pesan penyebabnya ditampilkan tanpa menghasilkan kelompok.
 - **Ketua kelompok acak** memilih satu ketua per kelompok dengan label **Ketua**. Ketua tersimpan di riwayat dan ikut tercantum saat menyalin, membagikan, atau mencetak hasil.
 - **Topik tugas acak** memilih topik untuk setiap kelompok dari kumpulan topik bawaan. Topik disimpan bersama hasil kelompok dan ikut tercantum di kartu, salinan, berbagi, unduhan TXT, serta cetakan.
+- **Topik tugas kustom** diisi satu topik per baris. Bila dibiarkan kosong, DeTim memakai 20 topik bawaan. Daftar topik kustom tersimpan di opsi lanjutan, salinan opsi pada riwayat, dan cadangan JSON.
 
 ### Mode presentasi
 
@@ -82,8 +86,9 @@ Panel lipat **Opsi lanjutan** tersedia di bawah pengaturan jumlah kelompok. Pili
 
 ### Riwayat dan pengelolaan data
 
-- Riwayat maksimal 20 sesi. Sesi dapat dibuka kembali, dihapus satu per satu, atau dibersihkan seluruhnya.
-- Reset sesi dan hapus semua data, masing-masing dengan konfirmasi.
+- Riwayat maksimal 20 sesi. Sesi dapat dibuka kembali, dihapus satu per satu, atau dibersihkan seluruhnya. Setiap sesi menyimpan mode pembagian dan daftar topik kustom yang dipakai.
+- **Daftar kelas tersimpan**: simpan daftar anggota saat ini dengan nama, lalu muat kembali atau hapus dengan konfirmasi. Nama daftar tidak boleh kosong atau sama (tanpa membedakan huruf besar-kecil), dan daftar anggota harus berisi minimal satu nama.
+- Reset sesi mengosongkan anggota, hasil, mode pembagian, dan opsi lanjutan tanpa menghapus riwayat, daftar kelas tersimpan, maupun tema. Hapus semua data menghapus seluruh data DeTim, termasuk daftar kelas tersimpan.
 - Cadangan JSON dapat diimpor untuk memulihkan data, dengan konfirmasi sebelum menimpa data yang ada.
 - Mode gelap yang tersimpan dan diterapkan ke seluruh komponen.
 - Tata letak responsif dari lebar 320 piksel hingga desktop.
@@ -282,19 +287,19 @@ Pembukaan langsung lewat `file://` tidak mendaftarkan service worker, sehingga m
 
 ## Cara Menggunakan
 
-1. Tempel atau ketik daftar nama di kolom input, satu nama per baris.
-2. Klik **Tambahkan anggota**. Nama ganda akan dilewati dan jumlahnya diberitahukan.
-3. Periksa daftar anggota. Gunakan tombol pensil untuk mengubah nama dan tombol hapus untuk membuang anggota.
-4. Tentukan jumlah kelompok. Angka harus bulat dan tidak melebihi jumlah anggota.
-5. Klik **Buat kelompok**. Hasil muncul sebagai kartu kelompok yang dapat disalin atau dicetak.
-6. Buka **Opsi lanjutan** bila perlu, lalu aktifkan **Hindari pasangan berulang**, **Ketua kelompok acak**, **Topik tugas acak**, atau tambahkan aturan **harus bersama** / **jangan sekelompok**. Opsi topik, ketua, dan aturan ikut tersimpan serta disalin ke riwayat.
+1. Tempel atau ketik daftar nama di kolom input, satu nama per baris. Tambahkan akhiran `, L`/`, P` atau `, Laki-laki`/`, Perempuan` bila ingin mengisi jenis kelamin langsung; koma lain tetap bagian nama.
+2. Klik **Tambahkan anggota**. Nama ganda akan dilewati dan jumlahnya diberitahukan. Akhiran jenis kelamin pada baris mengalahkan pilihan dropdown, sedangkan nama tanpa akhiran memakai dropdown tersebut.
+3. Periksa daftar anggota. Gunakan tombol pensil untuk mengubah nama dan jenis kelamin, tombol hadir/tidak hadir, dan tombol hapus untuk membuang anggota. Untuk menyimpan daftar saat ini, isi nama di **Daftar kelas tersimpan** lalu klik **Simpan**; daftar dapat dimuat kembali atau dihapus dengan konfirmasi.
+4. Tentukan pembagian: pilih mode **Jumlah kelompok** lalu isi angka 1 sampai jumlah anggota hadir, atau pilih mode **Maksimal orang per kelompok** agar jumlah kelompok dihitung otomatis dengan pembulatan ke atas.
+5. Klik **Buat kelompok**. Hasil muncul sebagai kartu kelompok yang dapat disalin atau dicetak. Bila hasil sebelumnya tertimpa, gunakan tombol **Urungkan** pada notifikasi untuk mengembalikannya.
+6. Buka **Opsi lanjutan** bila perlu, lalu aktifkan **Hindari pasangan berulang**, **Ketua kelompok acak**, **Topik tugas acak**, atau tambahkan aturan **harus bersama** / **jangan sekelompok**. Isi **Topik tugas kustom** dengan satu topik per baris bila ingin memakai topik sendiri; kosongkan untuk memakai 20 topik bawaan. Opsi topik kustom, ketua, dan aturan ikut tersimpan serta disalin ke riwayat.
 7. Untuk mengubah anggota kelompok, seret nama ke kelompok lain atau ke posisi lain di kelompok yang sama. Di layar sentuh, seret ikon titik di kiri nama. Pengguna keyboard dapat memfokuskan nama lalu memakai tombol panah: kiri/kanan memindahkan ke kelompok sebelah, atas/bawah mengubah urutan. Perpindahan dapat diurungkan lewat notifikasi.
-8. Gunakan **Acak ulang** untuk susunan baru. Bila jumlah kelompok sama, nama kelompok yang sudah diubah tetap dipertahankan.
+8. Gunakan **Acak ulang** untuk susunan baru. Bila jumlah kelompok sama, nama kelompok yang sudah diubah tetap dipertahankan. Hasil sebelumnya juga dapat dikembalikan lewat tombol **Urungkan** pada notifikasi.
 9. Klik **Mode presentasi** untuk membuka kelompok dan anggotanya satu per satu. Gunakan tombol **Berikutnya**/**Sebelumnya** atau tombol panah, PageUp/PageDown, Home/End, dan Escape untuk menutup.
 10. Buka bagian **Riwayat** untuk menampilkan kembali sesi sebelumnya.
 11. Gunakan **Salin semua**, **Bagikan**, **Unduh TXT**, atau **Cetak** pada bagian hasil. Untuk PDF, pilih **Save as PDF** di dialog cetak browser.
 12. Di panel pengelolaan data, gunakan **Ekspor JSON** untuk mengunduh cadangan, atau **Impor JSON** untuk memulihkan cadangan. Impor yang valid meminta konfirmasi sebelum menimpa data saat ini.
-13. Gunakan **Reset sesi** untuk mengosongkan anggota dan hasil tanpa menghapus riwayat. Gunakan **Hapus semua data** untuk menghapus seluruh data DeTim, termasuk tema.
+13. Gunakan **Reset sesi** untuk mengosongkan anggota dan hasil tanpa menghapus riwayat, daftar kelas tersimpan, maupun tema. Gunakan **Hapus semua data** untuk menghapus seluruh data DeTim, termasuk daftar kelas tersimpan dan tema.
 
 Jika daftar anggota atau jumlah kelompok diubah setelah hasil dibuat, DeTim menandai hasil lama sebagai kedaluwarsa. Hasil lama tidak ditampilkan sebagai hasil terbaru. Klik **Acak ulang dengan data terbaru** untuk membuat susunan baru.
 
@@ -313,7 +318,7 @@ Nama yang masih berada di kolom input dan belum ditambahkan akan menghalangi pem
 
 Dialog cetak browser dapat dipakai untuk menyimpan hasil sebagai PDF tanpa pustaka tambahan.
 
-Ketua kelompok, topik tugas, dan aturan pasangan yang tersimpan ikut tercantum pada salinan, berbagi, unduhan TXT, dan cetakan. Berkas impor harus berupa cadangan JSON DeTim versi 1 atau 2. Berkas rusak, versi tidak didukung, atau struktur data yang tidak valid ditolak dengan pesan yang jelas tanpa mengubah data saat ini.
+Ketua kelompok, topik tugas (termasuk hasil pemilihan dari topik kustom), dan aturan pasangan yang tersimpan ikut tercantum pada salinan, berbagi, unduhan TXT, dan cetakan. Cadangan JSON juga menyimpan mode pembagian dan daftar kelas tersimpan. Berkas impor harus berupa cadangan JSON DeTim versi 1 atau 2. Berkas rusak, versi tidak didukung, atau struktur data yang tidak valid ditolak dengan pesan yang jelas tanpa mengubah data saat ini.
 
 ## Penyimpanan Lokal
 
@@ -323,7 +328,7 @@ DeTim memakai satu kunci LocalStorage:
 detim_app_data
 ```
 
-Data disimpan sebagai JSON berversi (versi 2). Perubahan anggota, hasil, riwayat, opsi lanjutan, dan tema disimpan otomatis bila penyimpanan tersedia. Data versi 1 dari rilis lama tetap dibaca dan dimigrasikan otomatis.
+Data disimpan sebagai JSON berversi (versi 2). Perubahan anggota, hasil, mode pembagian, daftar kelas tersimpan, riwayat, opsi lanjutan, dan tema disimpan otomatis bila penyimpanan tersedia. Data versi 1 dari rilis lama tetap dibaca dan dimigrasikan otomatis.
 
 Contoh struktur ringkas:
 
@@ -336,6 +341,8 @@ Contoh struktur ringkas:
     { "name": "Budi Santoso", "gender": "male", "absent": true }
   ],
   "groupCount": 1,
+  "groupMode": "count",
+  "maxPerGroup": 5,
   "groups": [
     {
       "id": "g1",
@@ -347,10 +354,20 @@ Contoh struktur ringkas:
   ],
   "history": [],
   "activeSessionId": null,
+  "savedClasses": [
+    {
+      "id": "class-1",
+      "name": "X IPA 1",
+      "createdAt": "2026-11-17T03:30:00.000Z",
+      "updatedAt": "2026-11-17T03:30:00.000Z",
+      "members": [{ "name": "Dennis Naufal Orlando", "gender": "male" }]
+    }
+  ],
   "options": {
     "avoidRepeatedPairs": false,
     "leaders": true,
     "topics": true,
+    "customTopics": ["Literasi keuangan", "Energi terbarukan"],
     "rules": {
       "together": [],
       "separate": []
@@ -362,7 +379,7 @@ Contoh struktur ringkas:
 }
 ```
 
-`activeSessionId` menunjuk sesi riwayat yang sedang ditampilkan. Data riwayat menyimpan id sesi, nama sesi, tanggal, daftar anggota, jumlah kelompok, hasil kelompok, dan salinan opsi lanjutan. `leader` dan `topic` bersifat opsional; keduanya hanya muncul bila fitur ketua atau topik aktif saat kelompok dibuat. Riwayat dibatasi 20 sesi dan sesi tertua dibuang saat batas terlampaui.
+`activeSessionId` menunjuk sesi riwayat yang sedang ditampilkan. `groupMode` berisi `"count"` untuk jumlah kelompok atau `"perGroup"` untuk maksimal orang per kelompok dengan nilai `maxPerGroup`. Data riwayat menyimpan id sesi, nama sesi, tanggal, daftar anggota, jumlah kelompok, mode pembagian, hasil kelompok, dan salinan opsi lanjutan. `customTopics` hanya muncul bila berisi topik kustom; tanpa field itu DeTim memakai 20 topik bawaan. `savedClasses` berisi daftar kelas tersimpan beserta salinan anggota, jenis kelamin, dan penanda tidak hadir. `leader` dan `topic` bersifat opsional; keduanya hanya muncul bila fitur ketua atau topik aktif saat kelompok dibuat. Riwayat dibatasi 20 sesi dan sesi tertua dibuang saat batas terlampaui.
 
 Data hanya tersimpan di profil browser perangkat tersebut. Menghapus data situs dari browser juga menghapus data DeTim. Tidak ada sinkronisasi antarperangkat. Gunakan **Ekspor JSON** untuk membuat cadangan dan **Impor JSON** untuk memulihkannya di perangkat atau browser lain. Isi berkas cadangan sama dengan struktur di atas; impor memvalidasi versi 1/2, tipe data, serta membuang entri yang tidak valid, lalu meminta konfirmasi sebelum menimpa data saat ini. Ukuran berkas impor dibatasi 5 MB.
 
@@ -415,8 +432,9 @@ DeTim/
 ├── js/
 │   ├── storage.js               (LocalStorage, validasi, ekspor/impor, restore)
 │   ├── grouping.js              (Fisher-Yates, pembagian, aturan, ketua dan topik acak)
-│   ├── members.js               (normalisasi nama, duplikat, edit, hapus)
-│   ├── history.js               (sesi, tanggal, upsert, hapus)
+│   ├── members.js               (normalisasi nama, akhiran jenis kelamin, duplikat, edit, hapus)
+│   ├── history.js               (sesi, mode pembagian, tanggal, upsert, hapus)
+│   ├── classes.js               (daftar kelas tersimpan: simpan, muat, hapus)
 │   ├── export.js                (clipboard, berbagi, TXT, JSON, tampilan cetak)
 │   └── app.js                   (inisialisasi, render, presentasi, PWA, event, tema)
 ├── Screenshot/
@@ -438,24 +456,29 @@ Tes logika inti dapat dijalankan dengan Node.js 20 atau lebih baru:
 node tests/core.test.cjs
 ```
 
-Saat ini: **52 passed, 0 failed**.
+Saat ini: **63 passed, 0 failed**.
 
 Tes tersebut mencakup:
 
 - pengacakan dan seluruh kombinasi ukuran kelompok,
 - pemindahan anggota antarkelompok dan pengurutan ulang tanpa mengosongkan kelompok,
 - validasi jumlah kelompok,
+- mode maksimal orang per kelompok: validasi, konversi jumlah kelompok dengan pembulatan ke atas, dan pemeriksaan ukuran kelompok,
 - normalisasi nama dan deteksi duplikat,
+- akhiran jenis kelamin per baris (`L`/`P`, `Laki-laki`/`Perempuan`), prioritas atas dropdown, koma lain dalam nama, dan pratinjau nama tanpa akhiran,
 - edit dan hapus anggota, termasuk penanda tidak hadir yang tetap tersimpan,
+- daftar kelas tersimpan: validasi nama, pencegahan duplikat, salin anggota, muat, hapus, normalisasi data, dan cadangan JSON,
 - pembuatan, pembaruan, pembatasan 20 sesi, dan penghapusan riwayat,
 - validasi data LocalStorage, data rusak, kuota penuh, dan penyimpanan tidak tersedia,
-- opsi lanjutan: aturan bersama/terpisah, penolakan aturan bentrok dan mustahil, penghindaran pasangan berulang berdasarkan riwayat, ketua kelompok acak, topik tugas acak, serta kompatibilitas data lama,
-- ekspor/impor JSON: serialisasi, validasi berkas rusak, versi salah, tipe data salah, data kosong tidak valid, dan kompatibilitas topik/ketua,
-- struktur HTML untuk panel opsi, tombol JSON, dialog presentasi, serta kelengkapan manifest PWA dan daftar precache service worker.
+- opsi lanjutan: aturan bersama/terpisah, penolakan aturan bentrok dan mustahil, penghindaran pasangan berulang berdasarkan riwayat, ketua kelompok acak, topik tugas acak, topik kustom beserta fallback 20 topik bawaan, serta kompatibilitas data lama,
+- ekspor/impor JSON: serialisasi, validasi berkas rusak, versi salah, tipe data salah, data kosong tidak valid, dan kompatibilitas topik/ketua/mode pembagian/daftar kelas,
+- struktur HTML untuk panel opsi, mode pembagian, topik kustom, daftar kelas tersimpan, tombol JSON, dialog presentasi, serta kelengkapan manifest PWA dan daftar precache service worker.
 
 Pengujian browser tahap awal menjalankan 39 skenario dengan Playwright dan Microsoft Edge. Cakupannya meliputi input massal, validasi, pembagian seimbang, acak ulang, nama kelompok kustom, edit dan hapus, undo, persistensi setelah reload, mode gelap, clipboard, unduhan TXT, cetak dan PDF, riwayat, reset, hapus semua data, data kedaluwarsa, penyimpanan rusak, kuota penuh, penyimpanan tidak tersedia, keamanan rendering, keyboard, serta tata letak responsif. Tidak ada error konsol atau error halaman pada pengujian HTTP maupun pembukaan langsung sebagai berkas lokal.
 
 Pengujian browser Tahap 3 mencakup topik acak, ekspor dan impor JSON (termasuk konfirmasi, pembatalan, berkas tidak valid, dan ukuran berlebih), mode presentasi dengan keyboard dan pengembalian fokus, konfeti setelah semua kelompok terbuka, `prefers-reduced-motion`, tata letak ponsel 390×844, serta pendaftaran service worker dan pemuatan ulang saat offline melalui server lokal.
+
+Pengujian browser V2.5 menggunakan Playwright dengan Chromium headless untuk kelima fitur baru: urungkan pembuatan/acak ulang kelompok (termasuk pemulihan jumlah kelompok, mode pembagian, riwayat, dan sesi aktif), akhiran jenis kelamin pada input massal, topik tugas kustom beserta fallback topik bawaan, mode maksimal orang per kelompok, serta daftar kelas tersimpan (simpan, muat, hapus dengan konfirmasi, reset sesi, dan hapus semua data). Pengujian juga mencakup persistensi setelah reload, precache service worker `detim-offline-v5`, mode terang dan gelap, tampilan ponsel 390×844 serta 320×568 tanpa overflow horizontal, target sentuh minimal 44 piksel, alur keyboard, dan pembukaan langsung melalui `file://` tanpa error konsol.
 
 ## Tema dan Aksesibilitas
 
@@ -483,7 +506,9 @@ Pengujian browser Tahap 3 mencakup topik acak, ekspor dan impor JSON (termasuk k
 - Pembukaan langsung melalui `file://` sudah diuji di Chromium. Sebagian browser lain dapat membatasi LocalStorage atau clipboard pada alamat berkas, sehingga server lokal lebih disarankan.
 - Mode offline (service worker) hanya berjalan pada `http://localhost`, `127.0.0.1`, atau HTTPS sesuai kebijakan browser; tidak aktif saat halaman dibuka lewat `file://`. Kunjungan pertama tetap memerlukan koneksi, dan pembaruan service worker baru aktif setelah halaman dimuat ulang.
 - Impor JSON mengganti seluruh data saat ini setelah konfirmasi dan tidak dapat diurungkan. Berkas harus berformat cadangan DeTim versi 1 atau 2 dan berukuran maksimal 5 MB. Entri yang tidak lolos validasi dibuang; impor ditolak bila seluruh isi berkas tidak valid.
-- Topik tugas diacak dari kumpulan topik bawaan untuk setiap kelompok. Bila jumlah kelompok melebihi jumlah topik, topik dapat terulang, tetapi tidak berurutan sama untuk kelompok yang bersebelahan.
+- Daftar kelas tersimpan disimpan di perangkat yang sama seperti data lainnya dan tidak disinkronkan. Nama daftar kelas harus unik tanpa membedakan huruf besar-kecil; menyimpan dengan nama yang sudah ada ditolak.
+- Tombol **Urungkan** pada notifikasi pembuatan/acak ulang hanya tersedia selama notifikasi masih tampil dan belum ada hasil baru lain yang dibuat. Undo mengembalikan kelompok, jumlah kelompok, mode pembagian, riwayat, dan sesi aktif, tetapi tidak mengubah daftar anggota atau opsi lanjutan saat ini.
+- Topik tugas diacak dari daftar topik kustom bila diisi, atau dari 20 topik bawaan bila kosong. Bila jumlah kelompok melebihi jumlah topik yang tersedia, topik dapat terulang, tetapi tidak berurutan sama untuk kelompok yang bersebelahan.
 - Konfeti hanya muncul setelah semua kelompok dan anggota dibuka dalam mode presentasi, dan tidak dibuat saat `prefers-reduced-motion` aktif.
 - Aksesibilitas telah diuji dengan axe-core dan alur keyboard, tetapi ini bukan audit sertifikasi WCAG formal.
 
@@ -493,4 +518,4 @@ Font Inter dilisensikan di bawah SIL Open Font License 1.1. Teks lisensi tersedi
 
 ## Versi
 
-DeTim V2.0 mencakup fitur Tahap 1–3: penanda ketidakhadiran, opsi lanjutan (pasangan berulang, aturan pasangan, ketua acak, topik acak), animasi, berbagi, ekspor/impor JSON, mode presentasi dengan konfeti, dan mode offline (PWA).
+DeTim V2.5 mencakup fitur Tahap 1–3 dari V2.0 (penanda ketidakhadiran, opsi lanjutan dengan pasangan berulang, aturan pasangan, ketua acak, dan topik acak, animasi, berbagi, ekspor/impor JSON, mode presentasi dengan konfeti, serta mode offline/PWA) ditambah lima fitur baru: urungkan pembuatan/acak ulang kelompok, jenis kelamin per baris saat input massal, topik tugas kustom, mode maksimal orang per kelompok, dan daftar kelas tersimpan.

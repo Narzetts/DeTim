@@ -22,9 +22,10 @@ require("../js/storage.js");
 require("../js/grouping.js");
 require("../js/members.js");
 require("../js/history.js");
+require("../js/classes.js");
 require("../js/export.js");
 
-const { storage, grouping, members, history, exporter } = window.DeTim;
+const { storage, grouping, members, history, classes, exporter } = window.DeTim;
 
 let passed = 0;
 let failed = 0;
@@ -504,6 +505,12 @@ test("write persists validated data and read restores it", () => {
         groups,
         history: [session],
         activeSessionId: session.id,
+        savedClasses: [{
+            id: "class-1",
+            name: "X IPA 1",
+            createdAt: "2026-11-17T03:30:00.000Z",
+            members: ["Andi", { name: "Budi", gender: "male", absent: true }]
+        }],
         settings: { theme: "dark" }
     };
 
@@ -520,6 +527,12 @@ test("write persists validated data and read restores it", () => {
     assert.strictEqual(restored.data.settings.theme, "dark");
     assert.strictEqual(restored.data.history.length, 1);
     assert.strictEqual(restored.data.activeSessionId, session.id);
+    assert.strictEqual(restored.data.savedClasses.length, 1);
+    assert.strictEqual(restored.data.savedClasses[0].name, "X IPA 1");
+    assert.deepStrictEqual(restored.data.savedClasses[0].members, [
+        { name: "Andi", gender: "" },
+        { name: "Budi", gender: "male", absent: true }
+    ]);
 });
 
 test("update mutates stored data and remove clears it", () => {
@@ -1367,6 +1380,621 @@ test("serialize and parseImport round-trip backup data and reject invalid JSON",
     });
 });
 
+console.log("\nversi 2.5");
+
+test("generation snapshot captures and restores groups, count, mode, history, and active session", () => {
+    const roster = [
+        { name: "Andi", gender: "male" },
+        { name: "Budi", gender: "" },
+        { name: "Citra", gender: "female" },
+        { name: "Dewi", gender: "female" }
+    ];
+    const options = {
+        avoidRepeatedPairs: false,
+        leaders: true,
+        topics: true,
+        customTopics: ["Tema Lama"],
+        rules: { together: [], separate: [] }
+    };
+    const oldGroups = grouping.createGroups(roster, 2, {
+        leaders: true,
+        topics: true,
+        customTopics: options.customTopics
+    });
+    const oldSession = history.createSession(
+        roster,
+        2,
+        oldGroups,
+        new Date("2026-12-01T01:00:00.000Z"),
+        options,
+        { groupMode: "perGroup", maxPerGroup: 2 }
+    );
+    const state = {
+        groups: oldGroups,
+        groupCount: 2,
+        groupMode: "perGroup",
+        maxPerGroup: 2,
+        history: [oldSession],
+        activeSessionId: oldSession.id,
+        members: roster
+    };
+    const expectedGroups = JSON.parse(JSON.stringify(oldGroups));
+    const expectedHistory = JSON.parse(JSON.stringify([oldSession]));
+
+    const snapshot = history.createGenerationSnapshot(state);
+    assert.deepStrictEqual(snapshot.groups, expectedGroups);
+    assert.strictEqual(snapshot.groupCount, 2);
+    assert.strictEqual(snapshot.groupMode, "perGroup");
+    assert.strictEqual(snapshot.maxPerGroup, 2);
+    assert.strictEqual(snapshot.activeSessionId, oldSession.id);
+    assert.deepStrictEqual(snapshot.history, expectedHistory);
+
+    state.groups[0].name = "Diubah";
+    state.groups[0].members[0].name = "Nama Baru";
+    state.history[0].groups[0].name = "Riwayat Diubah";
+    state.history[0].options.customTopics.push("Tema Baru");
+    assert.deepStrictEqual(snapshot.groups, expectedGroups);
+    assert.deepStrictEqual(snapshot.history, expectedHistory);
+
+    const nextGroups = grouping.createGroups(roster, 2);
+    const nextSession = history.createSession(
+        roster,
+        2,
+        nextGroups,
+        new Date("2026-12-02T01:00:00.000Z"),
+        { rules: { together: [], separate: [] } }
+    );
+    state.groups = nextGroups;
+    state.groupCount = 2;
+    state.groupMode = "count";
+    state.maxPerGroup = 4;
+    state.history = [...state.history, nextSession];
+    state.activeSessionId = nextSession.id;
+
+    state.groups = snapshot.groups;
+    state.groupCount = snapshot.groupCount;
+    state.groupMode = snapshot.groupMode;
+    state.maxPerGroup = snapshot.maxPerGroup;
+    state.history = snapshot.history;
+    state.activeSessionId = snapshot.activeSessionId;
+
+    assert.deepStrictEqual(state.groups, expectedGroups);
+    assert.strictEqual(state.groupCount, 2);
+    assert.strictEqual(state.groupMode, "perGroup");
+    assert.strictEqual(state.maxPerGroup, 2);
+    assert.deepStrictEqual(state.history, expectedHistory);
+    assert.strictEqual(state.activeSessionId, oldSession.id);
+
+    const empty = history.createGenerationSnapshot({});
+    assert.deepStrictEqual(empty, {
+        groups: [],
+        groupCount: 1,
+        groupMode: "count",
+        maxPerGroup: 5,
+        history: [],
+        activeSessionId: null
+    });
+});
+
+test("parseMemberLine reads gender suffixes without breaking other commas", () => {
+    assert.deepStrictEqual(members.parseMemberLine("Andi, L"), {
+        name: "Andi",
+        gender: "male",
+        hasGenderSuffix: true
+    });
+    assert.deepStrictEqual(members.parseMemberLine("  Siti   Rahma , p "), {
+        name: "Siti Rahma",
+        gender: "female",
+        hasGenderSuffix: true
+    });
+    assert.deepStrictEqual(members.parseMemberLine("Budi, Laki-laki"), {
+        name: "Budi",
+        gender: "male",
+        hasGenderSuffix: true
+    });
+    assert.deepStrictEqual(members.parseMemberLine("Citra, LAKI LAKI"), {
+        name: "Citra",
+        gender: "male",
+        hasGenderSuffix: true
+    });
+    assert.deepStrictEqual(members.parseMemberLine("Dewi, Perempuan"), {
+        name: "Dewi",
+        gender: "female",
+        hasGenderSuffix: true
+    });
+    assert.deepStrictEqual(members.parseMemberLine("Budi, S.Pd"), {
+        name: "Budi, S.Pd",
+        gender: "",
+        hasGenderSuffix: false
+    });
+    assert.deepStrictEqual(members.parseMemberLine("Budi, S.Pd, L"), {
+        name: "Budi, S.Pd",
+        gender: "male",
+        hasGenderSuffix: true
+    });
+    assert.deepStrictEqual(members.parseMemberLine("Andi, X"), {
+        name: "Andi, X",
+        gender: "",
+        hasGenderSuffix: false
+    });
+    assert.deepStrictEqual(members.parseMemberLine("Andi"), {
+        name: "Andi",
+        gender: "",
+        hasGenderSuffix: false
+    });
+    assert.deepStrictEqual(members.parseMemberLine("   "), {
+        name: "",
+        gender: "",
+        hasGenderSuffix: false
+    });
+});
+
+test("bulk input previews duplicates without suffixes and uses the dropdown only for bare names", () => {
+    const existing = [{ name: "Andi", gender: "male" }];
+    const analysis = members.analyze(
+        "Andi, L\nBudi, P\nBUDI, Laki-laki\nSiti, S.Pd\nSiti, S.Pd, P\nBudi, S.Kom",
+        existing
+    );
+
+    assert.strictEqual(analysis.detected, 6);
+    assert.deepStrictEqual(analysis.newNames, ["Budi", "Siti, S.Pd", "Budi, S.Kom"]);
+    assert.deepStrictEqual(analysis.newEntries, [
+        { name: "Budi", gender: "female" },
+        { name: "Siti, S.Pd", gender: "" },
+        { name: "Budi, S.Kom", gender: "" }
+    ]);
+    assert.deepStrictEqual(analysis.duplicates, [
+        { name: "Andi", reason: "existing" },
+        { name: "BUDI", reason: "input" },
+        { name: "Siti, S.Pd", reason: "input" }
+    ]);
+
+    const added = members.addMembers([], "Andi, L\nBudi\nCitra, Perempuan\nDewi, S.Pd", "female");
+    assert.deepStrictEqual(added.members, [
+        { name: "Andi", gender: "male" },
+        { name: "Budi", gender: "female" },
+        { name: "Citra", gender: "female" },
+        { name: "Dewi, S.Pd", gender: "female" }
+    ]);
+    assert.deepStrictEqual(added.newNames, ["Andi", "Budi", "Citra", "Dewi, S.Pd"]);
+
+    const duplicateAttempt = members.addMembers(
+        added.members,
+        "andi, p\nBudi, Laki-laki\nEka, L",
+        "female"
+    );
+    assert.deepStrictEqual(duplicateAttempt.newNames, ["Eka"]);
+    assert.deepStrictEqual(duplicateAttempt.duplicates.map((entry) => entry.name), ["andi", "Budi"]);
+    assert.strictEqual(duplicateAttempt.members.length, 5);
+    assert.deepStrictEqual(duplicateAttempt.members[4], { name: "Eka", gender: "male" });
+});
+
+test("validateMaxPerGroup and groupCountForMaxPerGroup enforce bounds and ceiling counts", () => {
+    assert.deepStrictEqual(grouping.validateMaxPerGroup("4", 10), { ok: true, value: 4, message: "" });
+    assert.deepStrictEqual(grouping.validateMaxPerGroup("-0", 10).ok, false);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(10, 3), 4);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(9, 3), 3);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(10, 5), 2);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(1, 5), 1);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(12, 4), 3);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(0, 3), null);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(5, 0), null);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(5, -1), null);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(5, 2.5), null);
+    assert.strictEqual(grouping.groupCountForMaxPerGroup(NaN, 2), null);
+
+    [
+        ["", 5, /tidak boleh kosong/],
+        ["   ", 5, /tidak boleh kosong/],
+        ["0", 5, /minimal 1/],
+        ["-2", 5, /minimal 1/],
+        ["2.5", 5, /angka bulat/],
+        ["abc", 5, /angka bulat/],
+        ["999999999999999999999", 5, /tidak valid/],
+        ["3", 0, /masih kosong/]
+    ].forEach(([value, memberCount, pattern]) => {
+        const result = grouping.validateMaxPerGroup(value, memberCount);
+        assert.strictEqual(result.ok, false, `expected ${value} to be rejected`);
+        assert.match(result.message, pattern);
+    });
+});
+
+test("per-group mode derives groups whose sizes differ by at most one and respect the maximum", () => {
+    for (let count = 1; count <= 15; count += 1) {
+        const roster = Array.from({ length: count }, (_, index) => ({
+            name: `Anggota ${index + 1}`,
+            gender: ""
+        }));
+        for (let max = 1; max <= 8; max += 1) {
+            const groupCount = grouping.groupCountForMaxPerGroup(count, max);
+            assert.strictEqual(groupCount, Math.ceil(count / max));
+            const groups = grouping.createGroups(roster, groupCount);
+            assert.strictEqual(groups.length, groupCount);
+
+            const sizes = groups.map((group) => group.members.length);
+            assert.ok(Math.max(...sizes) <= max, `max ${max} exceeded for ${count} members`);
+            assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1);
+            assert.strictEqual(sizes.reduce((sum, size) => sum + size, 0), count);
+            const names = groups.flatMap((group) => group.members.map((member) => member.name));
+            assert.strictEqual(new Set(names).size, count);
+        }
+    }
+});
+
+test("history and storage keep group mode, max per group, and legacy defaults", () => {
+    const roster = [
+        { name: "Andi", gender: "" },
+        { name: "Budi", gender: "" },
+        { name: "Citra", gender: "" }
+    ];
+    const groups = grouping.createGroups(roster, 2);
+    const session = history.createSession(
+        roster,
+        2,
+        groups,
+        new Date("2026-12-01T03:00:00.000Z"),
+        { rules: { together: [], separate: [] } },
+        { groupMode: "perGroup", maxPerGroup: 2 }
+    );
+    assert.strictEqual(session.groupMode, "perGroup");
+    assert.strictEqual(session.maxPerGroup, 2);
+
+    const updated = history.upsert([session], session.id, {
+        members: roster,
+        groupCount: 2,
+        groupMode: "count",
+        maxPerGroup: 4,
+        groups,
+        options: { rules: { together: [], separate: [] } }
+    });
+    assert.strictEqual(updated.updated, true);
+    assert.strictEqual(updated.session.groupMode, "count");
+    assert.strictEqual(updated.session.maxPerGroup, 4);
+
+    const preserved = history.upsert(updated.history, session.id, {
+        members: roster,
+        groupCount: 2,
+        groups,
+        options: { rules: { together: [], separate: [] } }
+    });
+    assert.strictEqual(preserved.updated, true);
+    assert.strictEqual(preserved.session.groupMode, "count");
+    assert.strictEqual(preserved.session.maxPerGroup, 4);
+
+    const plain = history.createSession(roster, 2, groups);
+    assert.strictEqual(plain.groupMode, "count");
+    assert.strictEqual(plain.maxPerGroup, 5);
+
+    const validated = storage.validate({
+        version: 2,
+        members: [
+            { name: "Andi", gender: "" },
+            { name: "Budi", gender: "", absent: true },
+            { name: "Citra", gender: "" },
+            { name: "Dewi", gender: "" },
+            { name: "Eka", gender: "" },
+            { name: "Fajar", gender: "" }
+        ],
+        groupCount: 9,
+        groupMode: "perGroup",
+        maxPerGroup: 2,
+        history: [{
+            id: "s1",
+            name: "Sesi Mode",
+            createdAt: "2026-12-01T03:00:00.000Z",
+            members: roster,
+            groupCount: 2,
+            groupMode: "perGroup",
+            maxPerGroup: 3,
+            groups,
+            options: { rules: { together: [], separate: [] } }
+        }],
+        activeSessionId: "s1"
+    });
+    assert.strictEqual(validated.groupMode, "perGroup");
+    assert.strictEqual(validated.maxPerGroup, 2);
+    assert.strictEqual(validated.groupCount, 3);
+    assert.strictEqual(validated.history[0].groupMode, "perGroup");
+    assert.strictEqual(validated.history[0].maxPerGroup, 3);
+
+    const fallback = storage.validate({
+        version: 2,
+        members: ["Andi", "Budi"],
+        groupCount: 2,
+        groupMode: "unknown",
+        maxPerGroup: 0
+    });
+    assert.strictEqual(fallback.groupMode, "count");
+    assert.strictEqual(fallback.maxPerGroup, 5);
+
+    const legacy = storage.validate({
+        version: 1,
+        members: ["Andi", "Budi"],
+        groupCount: 1,
+        groups: [{ id: "g1", name: "Satu", members: ["Andi", "Budi"] }]
+    });
+    assert.strictEqual(legacy.groupMode, "count");
+    assert.strictEqual(legacy.maxPerGroup, 5);
+    assert.deepStrictEqual(legacy.savedClasses, []);
+    const roundTrip = storage.parseImport(storage.serialize(validated));
+    assert.strictEqual(roundTrip.ok, true);
+    assert.strictEqual(roundTrip.data.groupMode, "perGroup");
+    assert.strictEqual(roundTrip.data.maxPerGroup, 2);
+    assert.strictEqual(roundTrip.data.history[0].maxPerGroup, 3);
+});
+
+test("custom topics normalize, assign, and fall back to built-in topics", () => {
+    assert.deepStrictEqual(
+        grouping.normalizeTopics("  Tema A \r\n\n Tema   B \n Tema A "),
+        ["Tema A", "Tema B", "Tema A"]
+    );
+    assert.deepStrictEqual(grouping.normalizeTopics([" Tema  A ", 7, "", "Tema B"]), ["Tema A", "Tema B"]);
+    assert.deepStrictEqual(grouping.normalizeTopics(null), []);
+
+    const roster = ["Andi", "Budi", "Citra", "Dewi", "Eka"];
+    const withCustom = grouping.createGroups(roster, 2, {
+        topics: true,
+        customTopics: ["Tema X", "Tema Y"]
+    });
+    assert.deepStrictEqual(
+        new Set(withCustom.map((group) => group.topic)),
+        new Set(["Tema X", "Tema Y"])
+    );
+
+    const custom = ["Satu", "Dua"];
+    const groups = Array.from({ length: 6 }, (_, index) => ({
+        id: `g${index + 1}`,
+        name: `Kelompok ${index + 1}`,
+        members: [{ name: `Anggota ${index + 1}` }]
+    }));
+    const assigned = grouping.assignTopics(groups, custom);
+    assigned.forEach((group) => assert.ok(custom.includes(group.topic)));
+    for (let index = 1; index < assigned.length; index += 1) {
+        assert.notStrictEqual(assigned[index].topic, assigned[index - 1].topic);
+    }
+    assert.deepStrictEqual(custom, ["Satu", "Dua"]);
+
+    const fallback = grouping.assignTopics(groups.slice(0, 4), ["", "  "]);
+    fallback.forEach((group) => assert.ok(grouping.TASK_TOPICS.includes(group.topic)));
+
+    const normalized = grouping.normalizeOptions({
+        topics: true,
+        customTopics: [" Tema  A ", "", "Tema B"],
+        rules: { together: [], separate: [] }
+    }, roster);
+    assert.deepStrictEqual(normalized.customTopics, ["Tema A", "Tema B"]);
+
+    const noCustom = grouping.normalizeOptions({
+        topics: true,
+        customTopics: [" ", ""],
+        rules: { together: [], separate: [] }
+    }, roster);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(noCustom, "customTopics"), false);
+});
+
+test("custom topics persist through history, storage, and JSON backups", () => {
+    const roster = ["Andi", "Budi", "Citra"];
+    const options = {
+        avoidRepeatedPairs: false,
+        leaders: false,
+        topics: true,
+        customTopics: ["Tema A", "Tema B"],
+        rules: { together: [], separate: [] }
+    };
+    const groups = grouping.createGroups(roster, 2, {
+        topics: true,
+        customTopics: options.customTopics
+    });
+    const session = history.createSession(
+        roster,
+        2,
+        groups,
+        new Date("2026-12-01T04:00:00.000Z"),
+        options
+    );
+    assert.deepStrictEqual(session.options.customTopics, ["Tema A", "Tema B"]);
+
+    options.customTopics.push("Tema C");
+    assert.deepStrictEqual(session.options.customTopics, ["Tema A", "Tema B"]);
+
+    const validated = storage.validate({
+        version: 2,
+        members: roster,
+        groupCount: 2,
+        groups,
+        history: [session],
+        activeSessionId: session.id,
+        options: {
+            ...session.options,
+            customTopics: [" Tema A ", "", "Tema   B"]
+        },
+        settings: { theme: "dark" }
+    });
+    assert.deepStrictEqual(validated.options.customTopics, ["Tema A", "Tema B"]);
+    assert.deepStrictEqual(validated.history[0].options.customTopics, ["Tema A", "Tema B"]);
+
+    const serialized = storage.serialize(validated);
+    const imported = storage.parseImport(serialized);
+    assert.strictEqual(imported.ok, true);
+    assert.deepStrictEqual(imported.data.options.customTopics, ["Tema A", "Tema B"]);
+    assert.deepStrictEqual(imported.data.history[0].options.customTopics, ["Tema A", "Tema B"]);
+
+    const legacy = storage.validate({ version: 1, members: roster, groupCount: 2 });
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(legacy.options, "customTopics"), false);
+});
+
+test("classes save, update, remove, and find saved class rosters", () => {
+    const roster = [
+        { name: "Andi", gender: "male" },
+        { name: "Budi", gender: "female", absent: true }
+    ];
+    const first = classes.save([], "  X IPA 1  ", roster);
+    assert.strictEqual(first.ok, true);
+    assert.strictEqual(first.savedClasses.length, 1);
+    assert.strictEqual(first.savedClass.name, "X IPA 1");
+    assert.match(first.savedClass.id, /^class-/);
+    assert.strictEqual(first.savedClass.createdAt, first.savedClass.updatedAt);
+    assert.ok(!Number.isNaN(Date.parse(first.savedClass.createdAt)));
+    assert.deepStrictEqual(first.savedClass.members, [
+        { name: "Andi", gender: "male" },
+        { name: "Budi", gender: "female", absent: true }
+    ]);
+
+    roster[0].name = "Diubah";
+    assert.strictEqual(first.savedClass.members[0].name, "Andi");
+
+    const emptyName = classes.save(first.savedClasses, "   ", roster);
+    assert.strictEqual(emptyName.ok, false);
+    assert.match(emptyName.message, /tidak boleh kosong/);
+    assert.strictEqual(emptyName.savedClasses, first.savedClasses);
+
+    const emptyRoster = classes.save(first.savedClasses, "X IPA 2", []);
+    assert.strictEqual(emptyRoster.ok, false);
+    assert.match(emptyRoster.message, /masih kosong/);
+
+    const duplicate = classes.save(first.savedClasses, "x ipa 1", roster);
+    assert.strictEqual(duplicate.ok, false);
+    assert.match(duplicate.message, /sudah ada/);
+    assert.strictEqual(duplicate.savedClasses, first.savedClasses);
+
+    const second = classes.save(first.savedClasses, "XI IPS 2", roster);
+    assert.strictEqual(second.ok, true);
+    assert.strictEqual(second.savedClasses.length, 2);
+    assert.strictEqual(first.savedClasses.length, 1);
+    assert.strictEqual(second.savedClasses[0].name, "XI IPS 2");
+    assert.strictEqual(second.savedClasses[1].name, "X IPA 1");
+
+    const originalEntry = first.savedClass;
+    const updated = classes.save(
+        second.savedClasses,
+        "X IPA 1 Baru",
+        [{ name: "Citra", gender: "female" }],
+        originalEntry.id
+    );
+    assert.strictEqual(updated.ok, true);
+    assert.strictEqual(updated.savedClasses.length, 2);
+    assert.strictEqual(updated.savedClass.id, originalEntry.id);
+    assert.strictEqual(updated.savedClass.name, "X IPA 1 Baru");
+    assert.strictEqual(updated.savedClass.createdAt, originalEntry.createdAt);
+    assert.deepStrictEqual(updated.savedClass.members, [{ name: "Citra", gender: "female" }]);
+    assert.strictEqual(originalEntry.name, "X IPA 1");
+    assert.strictEqual(originalEntry.members[0].name, "Andi");
+
+    assert.strictEqual(classes.find(second.savedClasses, originalEntry.id).name, "X IPA 1");
+    assert.strictEqual(classes.find(second.savedClasses, "missing"), null);
+    assert.strictEqual(classes.find(null, originalEntry.id), null);
+
+    const removed = classes.remove(updated.savedClasses, originalEntry.id);
+    assert.strictEqual(removed.length, 1);
+    assert.strictEqual(removed[0].name, "XI IPS 2");
+    assert.strictEqual(updated.savedClasses.length, 2);
+    assert.strictEqual(classes.find(removed, originalEntry.id), null);
+    assert.deepStrictEqual(classes.remove(null, "x"), []);
+});
+
+test("storage normalizes, validates, and round-trips saved classes", () => {
+    const classesData = storage.normalizeSavedClasses([
+        {
+            id: "c1",
+            name: "  X IPA 1 ",
+            createdAt: "2026-11-17T03:30:00.000Z",
+            members: ["Andi", { name: "Budi", gender: "male", absent: true }]
+        },
+        {
+            id: "c1",
+            name: "X IPA 2",
+            members: [{ name: "Citra", gender: "female", absent: true }, "Citra"]
+        },
+        { id: "c3", name: "", members: ["Dewi"] },
+        { id: "c4", name: "Kosong", members: [] },
+        "invalid"
+    ]);
+
+    assert.strictEqual(classesData.length, 2);
+    assert.strictEqual(classesData[0].name, "X IPA 1");
+    assert.strictEqual(classesData[0].updatedAt, "2026-11-17T03:30:00.000Z");
+    assert.deepStrictEqual(classesData[0].members, [
+        { name: "Andi", gender: "" },
+        { name: "Budi", gender: "male", absent: true }
+    ]);
+    assert.strictEqual(classesData[1].id, "c1-2");
+    assert.strictEqual(classesData[1].name, "X IPA 2");
+    assert.deepStrictEqual(classesData[1].members, [
+        { name: "Citra", gender: "female", absent: true }
+    ]);
+    assert.ok(!Number.isNaN(Date.parse(classesData[1].createdAt)));
+    assert.strictEqual(classesData[1].updatedAt, classesData[1].createdAt);
+
+    const validated = storage.validate({
+        version: 2,
+        members: ["Andi", "Budi"],
+        groupCount: 1,
+        savedClasses: [
+            {
+                id: "class-a",
+                name: "Kelas A",
+                createdAt: "2026-12-01T05:00:00.000Z",
+                members: ["Andi", { name: "Budi", gender: "male", absent: true }]
+            }
+        ]
+    });
+    assert.strictEqual(validated.savedClasses.length, 1);
+    assert.strictEqual(validated.savedClasses[0].name, "Kelas A");
+    assert.deepStrictEqual(validated.savedClasses[0].members, [
+        { name: "Andi", gender: "" },
+        { name: "Budi", gender: "male", absent: true }
+    ]);
+
+    const imported = storage.parseImport(storage.serialize(validated));
+    assert.strictEqual(imported.ok, true);
+    assert.deepStrictEqual(imported.data.savedClasses, validated.savedClasses);
+
+    const legacy = storage.validate({ version: 1, members: ["Andi"], groupCount: 1 });
+    assert.deepStrictEqual(legacy.savedClasses, []);
+    assert.deepStrictEqual(storage.createDefault().savedClasses, []);
+
+    assert.match(
+        storage.parseImport(JSON.stringify({ version: 2, members: ["Andi"], savedClasses: {} })).error,
+        /daftar kelas tersimpan/
+    );
+    assert.match(
+        storage.parseImport(JSON.stringify({
+            version: 2,
+            members: ["Andi"],
+            savedClasses: [{ name: "", members: [] }]
+        })).error,
+        /Daftar kelas tersimpan.*tidak valid/
+    );
+});
+
+test("V2.5 HTML, app wiring, print footer, and offline cache expose the new features", () => {
+    const root = path.join(__dirname, "..");
+    const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+    assert.match(index, /id="groupModeSelect"[\s\S]*?value="count"[\s\S]*?value="perGroup"/);
+    assert.match(index, /id="customTopicsInput"/);
+    assert.match(index, /id="savedClassForm"[\s\S]*?id="savedClassNameInput"[\s\S]*?id="saveClassBtn"/);
+    assert.match(index, /id="savedClassesList"/);
+    assert.match(index, /id="savedClassesStatus"[^>]*aria-live="polite"/);
+    assert.match(index, /<script src="js\/classes\.js"><\/script>\s*<script src="js\/export\.js"><\/script>\s*<script src="js\/app\.js"><\/script>/);
+    assert.match(index, /DeTim <span>V2\.5<\/span>/);
+
+    const printScript = fs.readFileSync(path.join(root, "js", "export.js"), "utf8");
+    assert.match(printScript, /dari DeTim V2\.5/);
+
+    const serviceWorker = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+    assert.match(serviceWorker, /const CACHE_NAME = "detim-offline-v5"/);
+
+    const app = fs.readFileSync(path.join(root, "js", "app.js"), "utf8");
+    assert.match(app, /label: "Urungkan"/);
+    assert.match(app, /historyTools\.createGenerationSnapshot\(source\)/);
+    assert.match(app, /createPreviousGenerationSnapshot\(\)/);
+    assert.match(app, /resultRevision !== revision/);
+    assert.match(app, /classesTools\.save/);
+    assert.match(app, /classesTools\.remove/);
+    assert.match(app, /Reset sesi saat ini\?[\s\S]*?daftar kelas tersimpan/);
+    assert.match(app, /Hapus semua data DeTim\?[\s\S]*?daftar kelas tersimpan/);
+});
+
 test("HTML exposes Tahap 3 controls inside the expected panels", () => {
     const root = path.join(__dirname, "..");
     const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
@@ -1410,6 +2038,7 @@ test("PWA manifest and service worker cover the offline app shell", () => {
         "js/grouping.js",
         "js/members.js",
         "js/history.js",
+        "js/classes.js",
         "js/export.js",
         "js/app.js",
         "manifest.webmanifest"

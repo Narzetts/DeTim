@@ -6,6 +6,8 @@
     const SUPPORTED_VERSIONS = [1, 2];
     const MAX_HISTORY = 20;
     const THEMES = ["light", "dark"];
+    const GROUP_MODES = ["count", "perGroup"];
+    const DEFAULT_MAX_PER_GROUP = 5;
 
     let availability = null;
 
@@ -24,6 +26,28 @@
 
     function normalizeGender(value) {
         return value === "male" || value === "female" ? value : "";
+    }
+
+    function normalizeTopicList(value) {
+        const source = Array.isArray(value)
+            ? value
+            : typeof value === "string"
+                ? value.split(/\r?\n/)
+                : [];
+
+        return source
+            .map((entry) => (typeof entry === "string" ? entry.replace(/\s+/g, " ").trim() : ""))
+            .filter(Boolean);
+    }
+
+    function normalizeGroupMode(value) {
+        return GROUP_MODES.includes(value) ? value : "count";
+    }
+
+    function normalizeMaxPerGroup(value) {
+        return Number.isInteger(value) && Number.isSafeInteger(value) && value >= 1
+            ? value
+            : DEFAULT_MAX_PER_GROUP;
     }
 
     function defaultOptions() {
@@ -79,19 +103,22 @@
         const togetherKeys = new Set(together.map((entry) => entry.pairKey));
         const separateKeys = new Set(separate.map((entry) => entry.pairKey));
 
-        return {
+        const result = {
             avoidRepeatedPairs: raw.avoidRepeatedPairs === true,
             leaders: raw.leaders === true,
-            topics: raw.topics === true,
-            rules: {
-                together: together
-                    .filter((entry) => !separateKeys.has(entry.pairKey))
-                    .map((entry) => entry.value),
-                separate: separate
-                    .filter((entry) => !togetherKeys.has(entry.pairKey))
-                    .map((entry) => entry.value)
-            }
+            topics: raw.topics === true
         };
+        const customTopics = normalizeTopicList(raw.customTopics);
+        if (customTopics.length > 0) result.customTopics = customTopics;
+        result.rules = {
+            together: together
+                .filter((entry) => !separateKeys.has(entry.pairKey))
+                .map((entry) => entry.value),
+            separate: separate
+                .filter((entry) => !togetherKeys.has(entry.pairKey))
+                .map((entry) => entry.value)
+        };
+        return result;
     }
 
     function normalizeMembers(value, options) {
@@ -181,9 +208,43 @@
             updatedAt: safeDate(value.updatedAt, createdAt),
             members,
             groupCount,
+            groupMode: normalizeGroupMode(value.groupMode),
+            maxPerGroup: normalizeMaxPerGroup(value.maxPerGroup),
             groups,
             options: normalizeOptions(value.options, members)
         };
+    }
+
+    function normalizeSavedClasses(value) {
+        if (!Array.isArray(value)) return [];
+
+        const ids = new Set();
+        const savedClasses = [];
+
+        value.forEach((entry, index) => {
+            if (!isPlainObject(entry)) return;
+
+            const name = normalizeName(entry.name);
+            const members = normalizeMembers(entry.members);
+            if (!name || members.length === 0) return;
+
+            let id = typeof entry.id === "string" && entry.id.trim()
+                ? entry.id.trim()
+                : `class-${index + 1}`;
+            if (ids.has(id)) id = `${id}-${index + 1}`;
+            ids.add(id);
+
+            const createdAt = safeDate(entry.createdAt, nowIso());
+            savedClasses.push({
+                id,
+                name,
+                createdAt,
+                updatedAt: safeDate(entry.updatedAt, createdAt),
+                members
+            });
+        });
+
+        return savedClasses;
     }
 
     function normalizeHistory(value, activeSessionId) {
@@ -219,9 +280,12 @@
             version: VERSION,
             members: [],
             groupCount: 2,
+            groupMode: "count",
+            maxPerGroup: DEFAULT_MAX_PER_GROUP,
             groups: [],
             history: [],
             activeSessionId: null,
+            savedClasses: [],
             options: defaultOptions(),
             settings: { theme: "light" },
             updatedAt: nowIso()
@@ -234,13 +298,20 @@
         const data = defaultData();
         data.members = normalizeMembers(raw.members);
         data.groups = normalizeGroups(raw.groups);
+        data.groupMode = normalizeGroupMode(raw.groupMode);
+        data.maxPerGroup = normalizeMaxPerGroup(raw.maxPerGroup);
 
         const storedCount = Number.isInteger(raw.groupCount) ? raw.groupCount : 2;
+        const presentCount = data.members.filter((member) => member.absent !== true).length;
         if (data.members.length === 0) {
             data.groupCount = 2;
+        } else if (data.groupMode === "perGroup" && presentCount > 0) {
+            data.groupCount = Math.ceil(presentCount / data.maxPerGroup);
         } else {
             data.groupCount = Math.min(Math.max(storedCount, 1), data.members.length);
         }
+
+        data.savedClasses = normalizeSavedClasses(raw.savedClasses);
 
         const normalizedHistory = normalizeHistory(raw.history, raw.activeSessionId);
         data.history = normalizedHistory.history;
@@ -427,6 +498,10 @@
             return { ok: false, error: "Struktur data tidak valid: riwayat harus berupa array." };
         }
 
+        if (parsed.savedClasses !== undefined && !Array.isArray(parsed.savedClasses)) {
+            return { ok: false, error: "Struktur data tidak valid: daftar kelas tersimpan harus berupa array." };
+        }
+
         if (parsed.options !== undefined && !isPlainObject(parsed.options)) {
             return { ok: false, error: "Struktur data tidak valid: opsi lanjutan harus berupa objek." };
         }
@@ -452,6 +527,10 @@
             return { ok: false, error: "Riwayat pada file JSON tidak valid." };
         }
 
+        if (Array.isArray(parsed.savedClasses) && parsed.savedClasses.length > 0 && data.savedClasses.length === 0) {
+            return { ok: false, error: "Daftar kelas tersimpan pada file JSON tidak valid." };
+        }
+
         return { ok: true, data };
     }
 
@@ -461,6 +540,8 @@
         KEY,
         VERSION,
         MAX_HISTORY,
+        DEFAULT_MAX_PER_GROUP,
+        normalizeSavedClasses,
         isAvailable,
         read,
         write,

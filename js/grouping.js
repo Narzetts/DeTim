@@ -125,7 +125,7 @@
             : defaultBalancedGroups(members, groupCount);
 
         if (settings.leaders === true) groups = assignLeaders(groups);
-        if (settings.topics === true) groups = assignTopics(groups);
+        if (settings.topics === true) groups = assignTopics(groups, settings.customTopics);
 
         return groups;
     }
@@ -744,6 +744,62 @@
         return { ok: true, value: count, message: "" };
     }
 
+    function validateMaxPerGroup(value, memberCount) {
+        const text = String(value == null ? "" : value).trim();
+
+        if (memberCount < 1) {
+            return {
+                ok: false,
+                value: null,
+                message: "Daftar anggota masih kosong. Tambahkan minimal satu nama."
+            };
+        }
+
+        if (!text) {
+            return {
+                ok: false,
+                value: null,
+                message: "Maksimal orang per kelompok tidak boleh kosong."
+            };
+        }
+
+        if (!/^\d+$/.test(text)) {
+            const message = /^-/.test(text)
+                ? "Maksimal orang per kelompok minimal 1."
+                : "Maksimal orang per kelompok harus berupa angka bulat.";
+            return {
+                ok: false,
+                value: null,
+                message
+            };
+        }
+
+        const size = Number(text);
+        if (!Number.isSafeInteger(size)) {
+            return {
+                ok: false,
+                value: null,
+                message: "Maksimal orang per kelompok tidak valid."
+            };
+        }
+
+        if (size < 1) {
+            return {
+                ok: false,
+                value: size,
+                message: "Maksimal orang per kelompok minimal 1."
+            };
+        }
+
+        return { ok: true, value: size, message: "" };
+    }
+
+    function groupCountForMaxPerGroup(memberCount, maxPerGroup) {
+        if (!Number.isInteger(memberCount) || !Number.isInteger(maxPerGroup)) return null;
+        if (memberCount < 1 || maxPerGroup < 1) return null;
+        return Math.max(1, Math.ceil(memberCount / maxPerGroup));
+    }
+
     function describeDistribution(memberCount, groupCount) {
         if (!Number.isInteger(memberCount) || !Number.isInteger(groupCount)) return null;
         if (memberCount < 1 || groupCount < 1 || groupCount > memberCount) return null;
@@ -833,6 +889,18 @@
         };
     }
 
+    function normalizeTopics(value) {
+        const source = Array.isArray(value)
+            ? value
+            : typeof value === "string"
+                ? value.split(/\r?\n/)
+                : [];
+
+        return source
+            .map((entry) => (typeof entry === "string" ? entry.replace(/\s+/g, " ").trim() : ""))
+            .filter(Boolean);
+    }
+
     function defaultOptions() {
         return {
             avoidRepeatedPairs: false,
@@ -844,12 +912,15 @@
 
     function normalizeOptions(options, members) {
         const raw = options && typeof options === "object" ? options : {};
-        return {
+        const result = {
             avoidRepeatedPairs: raw.avoidRepeatedPairs === true,
             leaders: raw.leaders === true,
-            topics: raw.topics === true,
-            rules: normalizeRules(raw.rules, members)
+            topics: raw.topics === true
         };
+        const customTopics = normalizeTopics(raw.customTopics);
+        if (customTopics.length > 0) result.customTopics = customTopics;
+        result.rules = normalizeRules(raw.rules, members);
+        return result;
     }
 
     function findRuleContradictions(rules, members) {
@@ -1055,14 +1126,16 @@
         });
     }
 
-    function assignTopics(groups) {
-        let pool = shuffleArray(TASK_TOPICS);
+    function assignTopics(groups, customTopics) {
+        const normalizedTopics = normalizeTopics(customTopics);
+        const sourceTopics = normalizedTopics.length > 0 ? normalizedTopics : TASK_TOPICS;
+        let pool = shuffleArray(sourceTopics);
         let cursor = 0;
         let previous = "";
 
         return groups.map((group) => {
             if (cursor >= pool.length) {
-                pool = shuffleArray(TASK_TOPICS);
+                pool = shuffleArray(sourceTopics);
                 if (pool.length > 1 && pool[0] === previous) {
                     [pool[0], pool[1]] = [pool[1], pool[0]];
                 }
@@ -1084,9 +1157,12 @@
         createGroups,
         moveMember,
         validateGroupCount,
+        validateMaxPerGroup,
+        groupCountForMaxPerGroup,
         describeDistribution,
         defaultOptions,
         normalizeOptions,
+        normalizeTopics,
         normalizeRules,
         addRule,
         removeRule,

@@ -240,7 +240,7 @@
         sheet.appendChild(list);
 
         const footer = createElement("footer", "print-sheet__footer");
-        footer.textContent = `Dicetak ${window.DeTim.history.formatLongDate(new Date())} dari DeTim V2.0`;
+        footer.textContent = `Dicetak ${window.DeTim.history.formatLongDate(new Date())} dari DeTim V2.5`;
         sheet.appendChild(footer);
 
         return true;

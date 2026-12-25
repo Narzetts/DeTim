@@ -2,6 +2,14 @@
     "use strict";
 
     const GENDERS = ["male", "female", ""];
+    const GENDER_SUFFIXES = Object.freeze({
+        l: "male",
+        "laki-laki": "male",
+        "laki laki": "male",
+        lakilaki: "male",
+        p: "female",
+        perempuan: "female"
+    });
 
     function normalizeName(value) {
         if (typeof value === "string") {
@@ -79,16 +87,40 @@
         return memberName(member).toLowerCase();
     }
 
+    function parseMemberLine(value) {
+        const line = normalizeName(value);
+        if (!line) {
+            return { name: "", gender: "", hasGenderSuffix: false };
+        }
+
+        const match = line.match(/^(.*),\s*(laki-laki|laki laki|lakilaki|perempuan|l|p)$/i);
+        if (match) {
+            const name = normalizeName(match[1]);
+            const suffix = match[2].toLowerCase().replace(/\s+/g, " ");
+            if (name && GENDER_SUFFIXES[suffix]) {
+                return {
+                    name,
+                    gender: GENDER_SUFFIXES[suffix],
+                    hasGenderSuffix: true
+                };
+            }
+        }
+
+        return { name: line, gender: "", hasGenderSuffix: false };
+    }
+
     function analyze(text, existingMembers) {
         const existing = Array.isArray(existingMembers) ? existingMembers : [];
         const existingKeys = new Set(existing.map(nameKey));
         const seen = new Set(existingKeys);
         const newNames = [];
+        const newEntries = [];
         const duplicates = [];
         let detected = 0;
 
         String(text == null ? "" : text).split(/\r?\n/).forEach((line) => {
-            const name = normalizeName(line);
+            const entry = parseMemberLine(line);
+            const name = entry.name;
             if (!name) return;
 
             detected += 1;
@@ -104,9 +136,10 @@
 
             seen.add(key);
             newNames.push(name);
+            newEntries.push({ name, gender: entry.gender });
         });
 
-        return { detected, newNames, duplicates };
+        return { detected, newNames, newEntries, duplicates };
     }
 
     function addMembers(existingMembers, text, gender) {
@@ -118,7 +151,10 @@
             ...analysis,
             members: [
                 ...existing,
-                ...analysis.newNames.map((name) => ({ name, gender: value }))
+                ...analysis.newEntries.map((entry) => ({
+                    name: entry.name,
+                    gender: entry.gender || value
+                }))
             ]
         };
     }
@@ -164,6 +200,7 @@
         GENDERS,
         normalizeName,
         normalizeGender,
+        parseMemberLine,
         memberName,
         memberGender,
         isAbsent,

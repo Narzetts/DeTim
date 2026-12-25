@@ -168,16 +168,16 @@
                             <div class="field">
                                 <div class="field-head">
                                     <label for="memberInput">Nama anggota</label>
-                                    <span class="field-hint">Satu nama per baris</span>
+                                    <span class="field-hint">Satu nama per baris · opsional Nama, L/P</span>
                                 </div>
                                 <textarea id="memberInput" name="members" rows="8" spellcheck="false" autocomplete="off"
-                                    placeholder="Dennis Naufal Orlando&#10;Andi Saputra&#10;Budi Santoso&#10;Siti Rahma&#10;Putri Amelia&#10;Rizky Pratama"
+                                    placeholder="Dennis Naufal Orlando, L&#10;Andi Saputra&#10;Budi Santoso&#10;Siti Rahma, P&#10;Putri Amelia, P&#10;Rizky Pratama"
                                     aria-describedby="memberHint memberStatus duplicateStatus memberError"></textarea>
-                                <p class="sr-only" id="memberHint">Ketik satu nama per baris. Baris kosong diabaikan dan spasi berlebih dirapikan.</p>
+                                <p class="sr-only" id="memberHint">Ketik satu nama per baris. Tambahkan akhiran koma L atau koma P, atau Laki-laki dan Perempuan, untuk mengisi jenis kelamin langsung. Nama tanpa akhiran memakai pilihan jenis kelamin di bawah. Baris kosong diabaikan dan spasi berlebih dirapikan.</p>
                                 <div class="gender-field">
                                     <div class="gender-field__copy">
                                         <label for="memberGenderInput">Jenis kelamin nama baru</label>
-                                        <p id="memberGenderHint">Berlaku untuk nama yang ditambahkan berikutnya. Bisa diubah per anggota.</p>
+                                        <p id="memberGenderHint">Berlaku untuk nama tanpa akhiran L/P. Tulis Nama, L atau Nama, P per baris untuk mengisi jenis kelamin langsung. Bisa diubah per anggota.</p>
                                     </div>
                                     <select id="memberGenderInput" class="gender-select" aria-describedby="memberGenderHint">
                                         <option value="">Belum diisi</option>
@@ -208,8 +208,15 @@
                                         <p id="groupCountHint">Tentukan antara 1 dan jumlah anggota.</p>
                                     </div>
                                 </div>
+                                <div class="group-mode">
+                                    <label for="groupModeSelect" class="rule-field__label group-mode__label">Mode pembagian</label>
+                                    <select id="groupModeSelect" class="gender-select group-mode__select">
+                                        <option value="count">Jumlah kelompok</option>
+                                        <option value="perGroup">Maksimal orang per kelompok</option>
+                                    </select>
+                                </div>
                                 <div class="config-controls">
-                                    <div class="stepper" role="group" aria-label="Jumlah kelompok">
+                                    <div class="stepper" id="groupStepper" role="group" aria-label="Jumlah kelompok">
                                         <button type="button" class="stepper-button" id="decreaseGroups" aria-label="Kurangi jumlah kelompok">
                                             <svg class="icon" aria-hidden="true"><use href="#i-minus"></use></svg>
                                         </button>
@@ -249,6 +256,13 @@
                                                 <label for="topicOption" class="option-label">Topik tugas acak</label>
                                                 <p class="option-hint" id="topicHint">Pilih topik tugas acak untuk setiap kelompok dan tampilkan di kartu, salinan, serta cetakan.</p>
                                             </div>
+                                        </div>
+                                        <div class="option-field">
+                                            <label for="customTopicsInput" class="option-label">Topik tugas kustom</label>
+                                            <p class="option-hint" id="customTopicsHint">Satu topik per baris. Kosongkan untuk memakai 20 topik bawaan.</p>
+                                            <textarea id="customTopicsInput" class="topic-input" rows="3" spellcheck="false"
+                                                placeholder="Teknologi ramah lingkungan&#10;Pendidikan di era digital"
+                                                aria-describedby="customTopicsHint"></textarea>
                                         </div>
 
                                         <fieldset class="rules-editor">
@@ -310,6 +324,23 @@
                                 <span>Nama yang ditambahkan akan muncul di sini.</span>
                             </div>
                         </div>
+
+                        <section class="saved-classes" aria-labelledby="savedClassesTitle">
+                            <div class="saved-classes__head">
+                                <h3 id="savedClassesTitle">Daftar kelas tersimpan</h3>
+                                <p>Simpan daftar anggota saat ini dengan nama, lalu muat kembali kapan saja.</p>
+                            </div>
+                            <form class="saved-class-form" id="savedClassForm" novalidate>
+                                <label class="sr-only" for="savedClassNameInput">Nama daftar kelas</label>
+                                <input type="text" class="inline-input" id="savedClassNameInput" maxlength="80"
+                                    placeholder="Contoh: X IPA 1" autocomplete="off" aria-describedby="savedClassError">
+                                <button type="submit" class="btn btn--secondary" id="saveClassBtn">Simpan</button>
+                            </form>
+                            <p class="field-error" id="savedClassError" role="alert" hidden></p>
+                            <p class="saved-classes-empty" id="savedClassesEmpty">Belum ada daftar kelas tersimpan.</p>
+                            <ul class="saved-classes-list" id="savedClassesList" aria-label="Daftar kelas tersimpan" hidden></ul>
+                            <p class="sr-only" id="savedClassesStatus" role="status" aria-live="polite"></p>
+                        </section>
                     </section>
                 </div>
             </div>
@@ -439,7 +470,7 @@
 
             <div class="footer-inner">
                 <div>
-                    <p class="footer-brand">DeTim <span>V2.0</span></p>
+                    <p class="footer-brand">DeTim <span>V2.5</span></p>
                     <p>Pembagi kelompok tugas untuk kelas dan tim.</p>
                 </div>
                 <p class="footer-note">Data diproses dan disimpan di perangkat Anda.</p>
@@ -502,6 +533,7 @@
     <script src="js/grouping.js"></script>
     <script src="js/members.js"></script>
     <script src="js/history.js"></script>
+    <script src="js/classes.js"></script>
     <script src="js/export.js"></script>
     <script src="js/app.js"></script>
 </body>

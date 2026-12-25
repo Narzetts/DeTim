@@ -56,11 +56,11 @@
     }
 
     function cloneGroups(groups) {
-        return groups.map((group) => {
+        return (Array.isArray(groups) ? groups : []).map((group) => {
             const copy = {
                 id: group.id,
                 name: group.name,
-                members: group.members.map(cloneMember)
+                members: (Array.isArray(group.members) ? group.members : []).map(cloneMember)
             };
             if (typeof group.leader === "string" && group.leader.trim()) {
                 copy.leader = group.leader.trim();
@@ -72,21 +72,71 @@
         });
     }
 
+    function cloneSession(session) {
+        const raw = session && typeof session === "object" ? session : {};
+        return {
+            ...raw,
+            members: (Array.isArray(raw.members) ? raw.members : []).map(cloneMember),
+            groups: cloneGroups(raw.groups),
+            options: cloneOptions(raw.options)
+        };
+    }
+
+    function normalizeTopics(value) {
+        const source = Array.isArray(value)
+            ? value
+            : typeof value === "string"
+                ? value.split(/\r?\n/)
+                : [];
+
+        return source
+            .map((entry) => (typeof entry === "string" ? entry.replace(/\s+/g, " ").trim() : ""))
+            .filter(Boolean);
+    }
+
+    function normalizeGroupMode(value) {
+        return value === "perGroup" ? "perGroup" : "count";
+    }
+
+    function normalizeMaxPerGroup(value) {
+        const fallback = window.DeTim.storage && window.DeTim.storage.DEFAULT_MAX_PER_GROUP
+            ? window.DeTim.storage.DEFAULT_MAX_PER_GROUP
+            : 5;
+        return Number.isInteger(value) && Number.isSafeInteger(value) && value >= 1
+            ? value
+            : fallback;
+    }
+
+    function createGenerationSnapshot(state) {
+        const source = state && typeof state === "object" ? state : {};
+        return {
+            groups: cloneGroups(source.groups),
+            groupCount: Number.isInteger(source.groupCount) ? source.groupCount : 1,
+            groupMode: normalizeGroupMode(source.groupMode),
+            maxPerGroup: normalizeMaxPerGroup(source.maxPerGroup),
+            history: (Array.isArray(source.history) ? source.history : []).map(cloneSession),
+            activeSessionId: typeof source.activeSessionId === "string" ? source.activeSessionId : null
+        };
+    }
+
     function cloneOptions(options) {
         const raw = options && typeof options === "object" ? options : {};
         const clonePairs = (list) => (Array.isArray(list) ? list : [])
             .filter((entry) => Array.isArray(entry) && entry.length === 2)
             .map(([a, b]) => [String(a), String(b)]);
 
-        return {
+        const copy = {
             avoidRepeatedPairs: raw.avoidRepeatedPairs === true,
             leaders: raw.leaders === true,
-            topics: raw.topics === true,
-            rules: {
-                together: clonePairs(raw.rules && raw.rules.together),
-                separate: clonePairs(raw.rules && raw.rules.separate)
-            }
+            topics: raw.topics === true
         };
+        const customTopics = normalizeTopics(raw.customTopics);
+        if (customTopics.length > 0) copy.customTopics = customTopics;
+        copy.rules = {
+            together: clonePairs(raw.rules && raw.rules.together),
+            separate: clonePairs(raw.rules && raw.rules.separate)
+        };
+        return copy;
     }
 
     function rosterKey(member) {
@@ -105,9 +155,10 @@
         return current.every((key, index) => key === stored[index]);
     }
 
-    function createSession(members, groupCount, groups, date, options) {
+    function createSession(members, groupCount, groups, date, options, config) {
         const created = parseDate(date) || new Date();
         const iso = created.toISOString();
+        const settings = config && typeof config === "object" ? config : {};
 
         return {
             id: createId(),
@@ -116,6 +167,8 @@
             updatedAt: iso,
             members: members.map(cloneMember),
             groupCount,
+            groupMode: normalizeGroupMode(settings.groupMode),
+            maxPerGroup: normalizeMaxPerGroup(settings.maxPerGroup),
             groups: cloneGroups(groups),
             options: cloneOptions(options)
         };
@@ -131,6 +184,12 @@
                 updatedAt: new Date().toISOString(),
                 members: payload.members.map(cloneMember),
                 groupCount: payload.groupCount,
+                groupMode: normalizeGroupMode(
+                    payload.groupMode !== undefined ? payload.groupMode : sessions[activeIndex].groupMode
+                ),
+                maxPerGroup: normalizeMaxPerGroup(
+                    payload.maxPerGroup !== undefined ? payload.maxPerGroup : sessions[activeIndex].maxPerGroup
+                ),
                 groups: cloneGroups(payload.groups),
                 options: cloneOptions(payload.options !== undefined ? payload.options : sessions[activeIndex].options)
             };
@@ -145,7 +204,11 @@
             payload.groupCount,
             payload.groups,
             undefined,
-            payload.options
+            payload.options,
+            {
+                groupMode: payload.groupMode,
+                maxPerGroup: payload.maxPerGroup
+            }
         );
 
         const max = window.DeTim.storage.MAX_HISTORY;
@@ -175,6 +238,7 @@
         upsert,
         remove,
         find,
-        sameRoster
+        sameRoster,
+        createGenerationSnapshot
     };
 })();
