@@ -65,6 +65,17 @@
     ]
   },
   {
+    "section": "Memulai dan Menambah Anggota",
+    "file": "27-anggota-tidak-hadir.png",
+    "title": "Menandai anggota tidak hadir",
+    "description": "Anggota yang tidak hadir ditandai lewat ikon orang di baris anggota. Namanya tetap tersimpan, tetapi tidak ikut dibagi ke kelompok.",
+    "steps": [
+      "Klik ikon orang pada baris anggota untuk menandai tidak hadir.",
+      "Baris anggota menampilkan lencana Tidak hadir; klik ikonnya lagi untuk menandai hadir kembali.",
+      "Jumlah hadir dan tidak hadir tampil di ringkasan daftar anggota dan ikut menentukan batas jumlah kelompok."
+    ]
+  },
+  {
     "section": "Mengatur Kelompok dan Membuat Hasil",
     "file": "07-jumlah-kelompok-dan-estimasi.png",
     "title": "Menentukan jumlah kelompok",
@@ -142,6 +153,39 @@
     ]
   },
   {
+    "section": "Mengatur Kelompok dan Membuat Hasil",
+    "file": "28-opsi-lanjutan-dan-aturan.png",
+    "title": "Opsi lanjutan dan aturan pasangan",
+    "description": "Panel Opsi lanjutan menyediakan penghindaran pasangan berulang, ketua kelompok acak, topik tugas acak, serta aturan pasangan yang harus bersama atau tidak boleh sekelompok.",
+    "steps": [
+      "Buka Opsi lanjutan lalu centang opsi yang dibutuhkan.",
+      "Pilih dua anggota dan jenis aturan (Harus bersama atau Jangan sekelompok), lalu klik Tambah aturan.",
+      "Aturan yang aktif tampil sebagai daftar dan dapat dihapus lewat tombol silang."
+    ]
+  },
+  {
+    "section": "Mengatur Kelompok dan Membuat Hasil",
+    "file": "29-hasil-ketua-dan-topik.png",
+    "title": "Hasil dengan ketua dan topik tugas",
+    "description": "Ketua kelompok ditandai lencana Ketua pada tiap kartu dan setiap kelompok mendapat topik tugas acak. Tombol Bagikan tersedia di samping Salin semua.",
+    "steps": [
+      "Aktifkan Ketua kelompok acak dan Topik tugas acak di Opsi lanjutan.",
+      "Buat atau acak ulang kelompok; ketua dan topik muncul di setiap kartu.",
+      "Gunakan Bagikan untuk mengirim hasil lewat Web Share API atau menyalinnya bila berbagi tidak tersedia."
+    ]
+  },
+  {
+    "section": "Mengatur Kelompok dan Membuat Hasil",
+    "file": "36-animasi-pengacakan.png",
+    "title": "Animasi pengacakan dan tombol Lewati animasi",
+    "description": "Saat membuat atau mengacak ulang kelompok, DeTim menampilkan animasi singkat beserta progres. Tombol Lewati animasi atau Escape langsung menuju hasil.",
+    "steps": [
+      "Klik Buat kelompok atau Acak ulang.",
+      "Ikuti animasi pengacakan; nama dan jumlah anggota tiap kelompok diseimbangkan otomatis.",
+      "Klik Lewati animasi atau tekan Escape untuk langsung menampilkan hasil dengan fokus di judul Hasil pembagian."
+    ]
+  },
+  {
     "section": "Menyalin, Mengunduh, dan Mencetak",
     "file": "14-salin-semua.png",
     "title": "Menyalin semua hasil",
@@ -178,7 +222,7 @@
     "section": "Menyalin, Mengunduh, dan Mencetak",
     "file": "17-cetak-pratinjau.png",
     "title": "Pratinjau cetak dan simpan PDF",
-    "description": "Tampilan cetak khusus berisi judul, sesi, tanggal, semua kelompok, dan anggota tanpa navigasi atau tombol aplikasi.",
+    "description": "Tampilan cetak khusus berisi judul, sesi, tanggal, semua kelompok, anggota, serta ketua dan topik tugas bila opsi tersebut aktif, tanpa navigasi atau tombol aplikasi.",
     "steps": [
       "Klik Cetak pada bagian hasil.",
       "Di dialog cetak browser, pilih printer atau Save as PDF.",
@@ -186,7 +230,40 @@
     ]
   },
   {
-    "section": "Riwayat dan Pengelolaan Data",
+    "section": "Mode Presentasi",
+    "file": "30-presentasi-kelompok.png",
+    "title": "Mode presentasi kelompok",
+    "description": "Dialog mode presentasi menampilkan kelompok satu per satu dengan nama kelompok, jumlah anggota, dan topik tugas.",
+    "steps": [
+      "Klik Mode presentasi di bagian hasil.",
+      "Gunakan tombol Berikutnya atau Sebelumnya, atau tombol panah, PageUp/PageDown, Home/End.",
+      "Tekan Escape atau tombol silang untuk menutup presentasi."
+    ]
+  },
+  {
+    "section": "Mode Presentasi",
+    "file": "31-presentasi-anggota.png",
+    "title": "Membuka anggota kelompok satu per satu",
+    "description": "Setelah kelompok ditampilkan, menekan Berikutnya membuka daftar anggota satu per satu. Ketua kelompok ditandai lencana Ketua.",
+    "steps": [
+      "Tekan Berikutnya atau tombol panah kanan untuk membuka anggota berikutnya.",
+      "Nama ketua kelompok menampilkan lencana Ketua.",
+      "Gunakan Sebelumnya atau tombol panah kiri untuk kembali ke tampilan kelompok."
+    ]
+  },
+  {
+    "section": "Mode Presentasi",
+    "file": "32-presentasi-konfeti.png",
+    "title": "Konfeti di akhir presentasi",
+    "description": "Setelah seluruh kelompok dan anggotanya dibuka, konfeti ringan ditampilkan sekali dan tombol berubah menjadi Selesai.",
+    "steps": [
+      "Lanjutkan presentasi sampai kelompok terakhir dan seluruh anggotanya terbuka.",
+      "Konfeti muncul sekali; animasi ini tidak dijalankan saat prefers-reduced-motion aktif.",
+      "Tekan Selesai atau Escape untuk menutup dialog."
+    ]
+  },
+  {
+    "section": "Riwayat, Cadangan, dan Pengelolaan Data",
     "file": "18-riwayat.png",
     "title": "Riwayat pembagian",
     "description": "Setiap hasil baru disimpan sebagai sesi riwayat. Sesi aktif ditandai Sedang ditampilkan dan maksimal 20 sesi disimpan.",
@@ -197,7 +274,7 @@
     ]
   },
   {
-    "section": "Riwayat dan Pengelolaan Data",
+    "section": "Riwayat, Cadangan, dan Pengelolaan Data",
     "file": "19-buka-sesi-riwayat.png",
     "title": "Membuka sesi dari riwayat",
     "description": "Sesi lama dapat dibuka kembali beserta anggota, jumlah kelompok, hasil, dan nama kelompok kustomnya.",
@@ -208,7 +285,7 @@
     ]
   },
   {
-    "section": "Riwayat dan Pengelolaan Data",
+    "section": "Riwayat, Cadangan, dan Pengelolaan Data",
     "file": "20-hapus-sesi-dialog.png",
     "title": "Konfirmasi hapus satu sesi",
     "description": "Penghapusan satu sesi riwayat juga meminta konfirmasi dan menjelaskan dampaknya bila sesi sedang ditampilkan.",
@@ -219,7 +296,7 @@
     ]
   },
   {
-    "section": "Riwayat dan Pengelolaan Data",
+    "section": "Riwayat, Cadangan, dan Pengelolaan Data",
     "file": "21-hapus-riwayat-dialog.png",
     "title": "Konfirmasi hapus semua riwayat",
     "description": "Seluruh riwayat dapat dibersihkan sekaligus. Hasil yang sedang ditampilkan tetap ada, tetapi tidak lagi tercatat.",
@@ -230,7 +307,7 @@
     ]
   },
   {
-    "section": "Riwayat dan Pengelolaan Data",
+    "section": "Riwayat, Cadangan, dan Pengelolaan Data",
     "file": "22-pengelolaan-data.png",
     "title": "Pengelolaan data di footer",
     "description": "Reset sesi mengosongkan pekerjaan saat ini, sedangkan Hapus semua data menghapus anggota, hasil, riwayat, dan preferensi.",
@@ -241,7 +318,7 @@
     ]
   },
   {
-    "section": "Riwayat dan Pengelolaan Data",
+    "section": "Riwayat, Cadangan, dan Pengelolaan Data",
     "file": "23-reset-sesi-dialog.png",
     "title": "Konfirmasi reset sesi",
     "description": "Reset sesi menghapus anggota, hasil, dan jumlah kelompok saat ini, tetapi mempertahankan riwayat dan tema.",
@@ -252,7 +329,7 @@
     ]
   },
   {
-    "section": "Riwayat dan Pengelolaan Data",
+    "section": "Riwayat, Cadangan, dan Pengelolaan Data",
     "file": "24-hapus-semua-data-dialog.png",
     "title": "Konfirmasi hapus semua data",
     "description": "Tindakan paling menyeluruh menghapus semua data DeTim dari perangkat dan tidak dapat dibatalkan.",
@@ -260,6 +337,28 @@
       "Klik Hapus semua data.",
       "Baca peringatan bahwa tindakan tidak dapat dibatalkan.",
       "Klik Hapus semua data untuk melanjutkan atau Batal untuk membatalkan."
+    ]
+  },
+  {
+    "section": "Riwayat, Cadangan, dan Pengelolaan Data",
+    "file": "33-kelola-cadangan-json.png",
+    "title": "Ekspor cadangan JSON",
+    "description": "Tombol Ekspor JSON mengunduh cadangan berisi anggota, hasil, riwayat, opsi lanjutan, dan aturan dalam satu berkas JSON.",
+    "steps": [
+      "Gulir ke Pengelolaan data di footer.",
+      "Klik Ekspor JSON; berkas cadangan dengan nama bertanggal akan terunduh.",
+      "Simpan berkas cadangan untuk dipulihkan lewat Impor JSON."
+    ]
+  },
+  {
+    "section": "Riwayat, Cadangan, dan Pengelolaan Data",
+    "file": "34-impor-konfirmasi.png",
+    "title": "Konfirmasi impor JSON",
+    "description": "Berkas cadangan divalidasi lebih dahulu, lalu DeTim meminta konfirmasi karena impor mengganti seluruh data saat ini.",
+    "steps": [
+      "Klik Impor JSON lalu pilih berkas cadangan DeTim.",
+      "DeTim memvalidasi berkas dan menampilkan ringkasan isi cadangan.",
+      "Klik Impor dan timpa untuk mengganti data saat ini atau Batal untuk membatalkan."
     ]
   },
   {
@@ -277,11 +376,22 @@
     "section": "Tampilan Mobile",
     "file": "26-mobile-hasil.png",
     "title": "Hasil kelompok di layar ponsel",
-    "description": "Kartu kelompok tersusun satu kolom sehingga nama anggota tetap terbaca tanpa gulir horizontal.",
+    "description": "Kartu kelompok tersusun satu kolom sehingga nama anggota tetap terbaca tanpa gulir horizontal. Tombol Mode presentasi dan Bagikan tersedia di bagian hasil.",
     "steps": [
       "Setelah membuat kelompok, gulir ke bagian Hasil pembagian.",
       "Setiap kartu kelompok tampil selebar layar.",
-      "Gunakan tombol salin atau pensil pada tiap kartu seperti di desktop."
+      "Gunakan tombol salin atau pensil pada tiap kartu, serta Mode presentasi dan Bagikan di bagian hasil."
+    ]
+  },
+  {
+    "section": "Tampilan Mobile",
+    "file": "35-presentasi-ponsel.png",
+    "title": "Mode presentasi di layar ponsel",
+    "description": "Dialog presentasi menyesuaikan lebar layar ponsel: kartu kelompok, topik, dan anggota tetap terbaca dengan tombol navigasi besar.",
+    "steps": [
+      "Buka Mode presentasi dari bagian hasil di ponsel.",
+      "Navigasi kelompok dan anggota memakai tombol Sebelumnya/Berikutnya yang ramah sentuh.",
+      "Tutup presentasi lewat tombol silang."
     ]
   }
 ]

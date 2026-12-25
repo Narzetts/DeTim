@@ -92,13 +92,13 @@ Panel lipat **Opsi lanjutan** tersedia di bawah pengaturan jumlah kelompok. Pili
 
 ## Screenshot
 
-Tangkapan layar berikut diambil dari DeTim V1.0 menggunakan Microsoft Edge dan Playwright. Tampilan desktop menggunakan viewport 1440×1000, halaman awal diambil sebagai full-page, dan tampilan mobile menggunakan 390×844. Klik gambar untuk membuka versi penuh.
+Tangkapan layar berikut diambil dari DeTim V2.0 menggunakan Playwright dengan mesin Chromium headless. Tampilan desktop menggunakan viewport 1440×1000, halaman awal diambil sebagai full-page, dan tampilan mobile menggunakan 390×844. Klik gambar untuk membuka versi penuh.
 
 ### Alur utama
 
-| Input massal dan deteksi duplikat | Anggota terdaftar |
+| Input massal dan deteksi nama ganda | Anggota terdaftar dengan penanda jenis kelamin |
 | :---: | :---: |
-| [![Input massal dan deteksi duplikat](Screenshot/02-input-massal-dan-duplikat.png)](Screenshot/02-input-massal-dan-duplikat.png) | [![Anggota terdaftar](Screenshot/03-anggota-terdaftar.png)](Screenshot/03-anggota-terdaftar.png) |
+| [![Input massal dan deteksi nama ganda](Screenshot/02-input-massal-dan-duplikat.png)](Screenshot/02-input-massal-dan-duplikat.png) | [![Anggota terdaftar dengan penanda jenis kelamin](Screenshot/03-anggota-terdaftar.png)](Screenshot/03-anggota-terdaftar.png) |
 
 | Menentukan jumlah kelompok | Hasil dengan nama kelompok kustom |
 | :---: | :---: |
@@ -108,6 +108,30 @@ Tangkapan layar berikut diambil dari DeTim V1.0 menggunakan Microsoft Edge dan P
 | :---: | :---: |
 | [![Menyalin semua hasil](Screenshot/14-salin-semua.png)](Screenshot/14-salin-semua.png) | [![Riwayat pembagian](Screenshot/18-riwayat.png)](Screenshot/18-riwayat.png) |
 
+### Fitur lanjutan
+
+| Menandai anggota tidak hadir | Opsi lanjutan dan aturan pasangan |
+| :---: | :---: |
+| [![Menandai anggota tidak hadir](Screenshot/27-anggota-tidak-hadir.png)](Screenshot/27-anggota-tidak-hadir.png) | [![Opsi lanjutan dan aturan pasangan](Screenshot/28-opsi-lanjutan-dan-aturan.png)](Screenshot/28-opsi-lanjutan-dan-aturan.png) |
+
+| Hasil dengan ketua dan topik tugas | Animasi pengacakan dan tombol Lewati animasi |
+| :---: | :---: |
+| [![Hasil dengan ketua dan topik tugas](Screenshot/29-hasil-ketua-dan-topik.png)](Screenshot/29-hasil-ketua-dan-topik.png) | [![Animasi pengacakan dan tombol Lewati animasi](Screenshot/36-animasi-pengacakan.png)](Screenshot/36-animasi-pengacakan.png) |
+
+| Ekspor cadangan JSON | Konfirmasi impor JSON |
+| :---: | :---: |
+| [![Ekspor cadangan JSON](Screenshot/33-kelola-cadangan-json.png)](Screenshot/33-kelola-cadangan-json.png) | [![Konfirmasi impor JSON](Screenshot/34-impor-konfirmasi.png)](Screenshot/34-impor-konfirmasi.png) |
+
+### Mode presentasi
+
+| Mode presentasi kelompok | Membuka anggota kelompok satu per satu |
+| :---: | :---: |
+| [![Mode presentasi kelompok](Screenshot/30-presentasi-kelompok.png)](Screenshot/30-presentasi-kelompok.png) | [![Membuka anggota kelompok satu per satu](Screenshot/31-presentasi-anggota.png)](Screenshot/31-presentasi-anggota.png) |
+
+| Konfeti di akhir presentasi | Mode presentasi di layar ponsel |
+| :---: | :---: |
+| [![Konfeti di akhir presentasi](Screenshot/32-presentasi-konfeti.png)](Screenshot/32-presentasi-konfeti.png) | [![Mode presentasi di layar ponsel](Screenshot/35-presentasi-ponsel.png)](Screenshot/35-presentasi-ponsel.png) |
+
 ### Tampilan mobile
 
 | Formulir di layar ponsel | Hasil kelompok di layar ponsel |
@@ -115,48 +139,50 @@ Tangkapan layar berikut diambil dari DeTim V1.0 menggunakan Microsoft Edge dan P
 | [![Formulir di layar ponsel](Screenshot/25-mobile-form.png)](Screenshot/25-mobile-form.png) | [![Hasil kelompok di layar ponsel](Screenshot/26-mobile-hasil.png)](Screenshot/26-mobile-hasil.png) |
 
 <details>
-<summary><strong>Lihat galeri lengkap — 26 screenshot</strong></summary>
+<summary><strong>Lihat galeri lengkap — 36 screenshot</strong></summary>
 
-#### Memulai dan Menambah Anggota
+#### 1. Memulai dan Menambah Anggota
+
+| 01 · Halaman awal | 02 · Input massal dan deteksi nama ganda |
+| :---: | :---: |
+| [![Halaman awal](Screenshot/01-halaman-awal.png)](Screenshot/01-halaman-awal.png) | [![Input massal dan deteksi nama ganda](Screenshot/02-input-massal-dan-duplikat.png)](Screenshot/02-input-massal-dan-duplikat.png) |
+
+| 03 · Anggota terdaftar dengan penanda jenis kelamin | 04 · Mengubah nama dan jenis kelamin anggota |
+| :---: | :---: |
+| [![Anggota terdaftar dengan penanda jenis kelamin](Screenshot/03-anggota-terdaftar.png)](Screenshot/03-anggota-terdaftar.png) | [![Mengubah nama dan jenis kelamin anggota](Screenshot/04-ubah-anggota.png)](Screenshot/04-ubah-anggota.png) |
+
+| 05 · Menghapus anggota dan mengurungkannya | 06 · Konfirmasi hapus semua anggota |
+| :---: | :---: |
+| [![Menghapus anggota dan mengurungkannya](Screenshot/05-hapus-anggota-urungkan.png)](Screenshot/05-hapus-anggota-urungkan.png) | [![Konfirmasi hapus semua anggota](Screenshot/06-konfirmasi-hapus-anggota.png)](Screenshot/06-konfirmasi-hapus-anggota.png) |
 
 <p align="center">
-  <a href="Screenshot/01-halaman-awal.png"><img src="Screenshot/01-halaman-awal.png" alt="Halaman awal DeTim" width="540"></a><br>
-  <sub>01 · Halaman awal</sub>
+  <a href="Screenshot/27-anggota-tidak-hadir.png"><img src="Screenshot/27-anggota-tidak-hadir.png" alt="Menandai anggota tidak hadir" width="540"></a><br>
+  <sub>27 · Menandai anggota tidak hadir</sub>
 </p>
 
-| 02 · Input massal dan deteksi duplikat | 03 · Anggota terdaftar |
-| :---: | :---: |
-| [![Input massal dan deteksi duplikat](Screenshot/02-input-massal-dan-duplikat.png)](Screenshot/02-input-massal-dan-duplikat.png) | [![Anggota terdaftar](Screenshot/03-anggota-terdaftar.png)](Screenshot/03-anggota-terdaftar.png) |
-
-| 04 · Mengubah nama dan jenis kelamin anggota | 05 · Menghapus anggota dan mengurungkannya |
-| :---: | :---: |
-| [![Mengubah nama dan jenis kelamin anggota](Screenshot/04-ubah-anggota.png)](Screenshot/04-ubah-anggota.png) | [![Menghapus anggota dan mengurungkannya](Screenshot/05-hapus-anggota-urungkan.png)](Screenshot/05-hapus-anggota-urungkan.png) |
-
-<p align="center">
-  <a href="Screenshot/06-konfirmasi-hapus-anggota.png"><img src="Screenshot/06-konfirmasi-hapus-anggota.png" alt="Konfirmasi hapus semua anggota" width="540"></a><br>
-  <sub>06 · Konfirmasi hapus semua anggota</sub>
-</p>
-
-#### Mengatur Kelompok dan Membuat Hasil
+#### 2. Mengatur Kelompok dan Membuat Hasil
 
 | 07 · Menentukan jumlah kelompok | 08 · Validasi jumlah kelompok |
 | :---: | :---: |
 | [![Menentukan jumlah kelompok](Screenshot/07-jumlah-kelompok-dan-estimasi.png)](Screenshot/07-jumlah-kelompok-dan-estimasi.png) | [![Validasi jumlah kelompok](Screenshot/08-validasi-jumlah-kelompok.png)](Screenshot/08-validasi-jumlah-kelompok.png) |
 
-| 09 · Hasil pembagian | 10 · Mengubah nama kelompok |
+| 09 · Hasil pembagian kelompok | 10 · Mengubah nama kelompok |
 | :---: | :---: |
-| [![Hasil pembagian](Screenshot/09-hasil-pembagian.png)](Screenshot/09-hasil-pembagian.png) | [![Mengubah nama kelompok](Screenshot/10-ubah-nama-kelompok.png)](Screenshot/10-ubah-nama-kelompok.png) |
+| [![Hasil pembagian kelompok](Screenshot/09-hasil-pembagian.png)](Screenshot/09-hasil-pembagian.png) | [![Mengubah nama kelompok](Screenshot/10-ubah-nama-kelompok.png)](Screenshot/10-ubah-nama-kelompok.png) |
 
-| 11 · Hasil dengan nama kustom | 12 · Hasil ditandai kedaluwarsa |
+| 11 · Hasil dengan nama kelompok kustom | 12 · Hasil ditandai kedaluwarsa |
 | :---: | :---: |
 | [![Hasil dengan nama kelompok kustom](Screenshot/11-hasil-nama-kustom.png)](Screenshot/11-hasil-nama-kustom.png) | [![Hasil ditandai kedaluwarsa](Screenshot/12-hasil-kedaluwarsa.png)](Screenshot/12-hasil-kedaluwarsa.png) |
 
-<p align="center">
-  <a href="Screenshot/13-acak-ulang-data-terbaru.png"><img src="Screenshot/13-acak-ulang-data-terbaru.png" alt="Acak ulang dengan data terbaru" width="540"></a><br>
-  <sub>13 · Acak ulang dengan data terbaru</sub>
-</p>
+| 13 · Acak ulang dengan data terbaru | 28 · Opsi lanjutan dan aturan pasangan |
+| :---: | :---: |
+| [![Acak ulang dengan data terbaru](Screenshot/13-acak-ulang-data-terbaru.png)](Screenshot/13-acak-ulang-data-terbaru.png) | [![Opsi lanjutan dan aturan pasangan](Screenshot/28-opsi-lanjutan-dan-aturan.png)](Screenshot/28-opsi-lanjutan-dan-aturan.png) |
 
-#### Menyalin, Mengunduh, dan Mencetak
+| 29 · Hasil dengan ketua dan topik tugas | 36 · Animasi pengacakan dan tombol Lewati animasi |
+| :---: | :---: |
+| [![Hasil dengan ketua dan topik tugas](Screenshot/29-hasil-ketua-dan-topik.png)](Screenshot/29-hasil-ketua-dan-topik.png) | [![Animasi pengacakan dan tombol Lewati animasi](Screenshot/36-animasi-pengacakan.png)](Screenshot/36-animasi-pengacakan.png) |
+
+#### 3. Menyalin, Mengunduh, dan Mencetak
 
 | 14 · Menyalin semua hasil | 15 · Menyalin satu kelompok |
 | :---: | :---: |
@@ -166,7 +192,18 @@ Tangkapan layar berikut diambil dari DeTim V1.0 menggunakan Microsoft Edge dan P
 | :---: | :---: |
 | [![Mengunduh hasil sebagai TXT](Screenshot/16-unduh-txt.png)](Screenshot/16-unduh-txt.png) | [![Pratinjau cetak dan simpan PDF](Screenshot/17-cetak-pratinjau.png)](Screenshot/17-cetak-pratinjau.png) |
 
-#### Riwayat dan Pengelolaan Data
+#### 4. Mode Presentasi
+
+| 30 · Mode presentasi kelompok | 31 · Membuka anggota kelompok satu per satu |
+| :---: | :---: |
+| [![Mode presentasi kelompok](Screenshot/30-presentasi-kelompok.png)](Screenshot/30-presentasi-kelompok.png) | [![Membuka anggota kelompok satu per satu](Screenshot/31-presentasi-anggota.png)](Screenshot/31-presentasi-anggota.png) |
+
+<p align="center">
+  <a href="Screenshot/32-presentasi-konfeti.png"><img src="Screenshot/32-presentasi-konfeti.png" alt="Konfeti di akhir presentasi" width="540"></a><br>
+  <sub>32 · Konfeti di akhir presentasi</sub>
+</p>
+
+#### 5. Riwayat, Cadangan, dan Pengelolaan Data
 
 | 18 · Riwayat pembagian | 19 · Membuka sesi dari riwayat |
 | :---: | :---: |
@@ -180,16 +217,25 @@ Tangkapan layar berikut diambil dari DeTim V1.0 menggunakan Microsoft Edge dan P
 | :---: | :---: |
 | [![Pengelolaan data di footer](Screenshot/22-pengelolaan-data.png)](Screenshot/22-pengelolaan-data.png) | [![Konfirmasi reset sesi](Screenshot/23-reset-sesi-dialog.png)](Screenshot/23-reset-sesi-dialog.png) |
 
+| 24 · Konfirmasi hapus semua data | 33 · Ekspor cadangan JSON |
+| :---: | :---: |
+| [![Konfirmasi hapus semua data](Screenshot/24-hapus-semua-data-dialog.png)](Screenshot/24-hapus-semua-data-dialog.png) | [![Ekspor cadangan JSON](Screenshot/33-kelola-cadangan-json.png)](Screenshot/33-kelola-cadangan-json.png) |
+
 <p align="center">
-  <a href="Screenshot/24-hapus-semua-data-dialog.png"><img src="Screenshot/24-hapus-semua-data-dialog.png" alt="Konfirmasi hapus semua data" width="540"></a><br>
-  <sub>24 · Konfirmasi hapus semua data</sub>
+  <a href="Screenshot/34-impor-konfirmasi.png"><img src="Screenshot/34-impor-konfirmasi.png" alt="Konfirmasi impor JSON" width="540"></a><br>
+  <sub>34 · Konfirmasi impor JSON</sub>
 </p>
 
-#### Tampilan Mobile
+#### 6. Tampilan Mobile
 
 | 25 · Formulir di layar ponsel | 26 · Hasil kelompok di layar ponsel |
 | :---: | :---: |
 | [![Formulir di layar ponsel](Screenshot/25-mobile-form.png)](Screenshot/25-mobile-form.png) | [![Hasil kelompok di layar ponsel](Screenshot/26-mobile-hasil.png)](Screenshot/26-mobile-hasil.png) |
+
+<p align="center">
+  <a href="Screenshot/35-presentasi-ponsel.png"><img src="Screenshot/35-presentasi-ponsel.png" alt="Mode presentasi di layar ponsel" width="540"></a><br>
+  <sub>35 · Mode presentasi di layar ponsel</sub>
+</p>
 
 </details>
 
@@ -407,21 +453,21 @@ Tes tersebut mencakup:
 - ekspor/impor JSON: serialisasi, validasi berkas rusak, versi salah, tipe data salah, data kosong tidak valid, dan kompatibilitas topik/ketua,
 - struktur HTML untuk panel opsi, tombol JSON, dialog presentasi, serta kelengkapan manifest PWA dan daftar precache service worker.
 
-QA V1.0 juga menjalankan 39 skenario browser dengan Playwright dan Microsoft Edge. Cakupannya meliputi input massal, validasi, pembagian seimbang, acak ulang, nama kelompok kustom, edit dan hapus, undo, persistensi setelah reload, mode gelap, clipboard, unduhan TXT, cetak dan PDF, riwayat, reset, hapus semua data, data kedaluwarsa, penyimpanan rusak, kuota penuh, penyimpanan tidak tersedia, keamanan rendering, keyboard, serta tata letak responsif. Tidak ada error konsol atau error halaman pada pengujian HTTP maupun pembukaan langsung sebagai berkas lokal.
+Pengujian browser tahap awal menjalankan 39 skenario dengan Playwright dan Microsoft Edge. Cakupannya meliputi input massal, validasi, pembagian seimbang, acak ulang, nama kelompok kustom, edit dan hapus, undo, persistensi setelah reload, mode gelap, clipboard, unduhan TXT, cetak dan PDF, riwayat, reset, hapus semua data, data kedaluwarsa, penyimpanan rusak, kuota penuh, penyimpanan tidak tersedia, keamanan rendering, keyboard, serta tata letak responsif. Tidak ada error konsol atau error halaman pada pengujian HTTP maupun pembukaan langsung sebagai berkas lokal.
 
 Pengujian browser Tahap 3 mencakup topik acak, ekspor dan impor JSON (termasuk konfirmasi, pembatalan, berkas tidak valid, dan ukuran berlebih), mode presentasi dengan keyboard dan pengembalian fokus, konfeti setelah semua kelompok terbuka, `prefers-reduced-motion`, tata letak ponsel 390×844, serta pendaftaran service worker dan pemuatan ulang saat offline melalui server lokal.
 
 ## Tema dan Aksesibilitas
 
 - Mode gelap tetap didukung lewat token warna dan tema tersimpan, tanpa tombol tema di header.
-- Palet V1.0 memakai tiga warna: `#930031` untuk warna utama, `#FFA500` untuk aksen, dan `#FFF2A7` untuk sorotan. Latar memakai turunan krem netral agar tampilan lebih tenang; mode gelap memakai turunan gelap dari palet yang sama.
+- Palet DeTim memakai tiga warna: `#930031` untuk warna utama, `#FFA500` untuk aksen, dan `#FFF2A7` untuk sorotan. Latar memakai turunan krem netral agar tampilan lebih tenang; mode gelap memakai turunan gelap dari palet yang sama.
 - Warna mode gelap memakai token terpisah, bukan pembalikan warna otomatis.
 - Semua tombol memiliki label yang jelas, termasuk tombol ikon.
 - Navigasi keyboard didukung, termasuk skip link, fokus yang terlihat, edit anggota dan nama kelompok dengan Enter, serta Escape untuk membatalkan edit atau dialog.
 - Dialog **Mode presentasi** dapat dikendalikan dengan tombol panah, PageUp/PageDown, Home/End, dan Escape; fokus awal berada di judul dialog dan dikembalikan ke tombol pemicu setelah ditutup. Status langkah diumumkan lewat area `aria-live`.
 - Perubahan status diumumkan melalui area `aria-live`.
 - Kontras teks memenuhi WCAG AA pada pasangan warna utama di kedua tema. Batas kolom input, stepper jumlah kelompok, dan tombol sekunder memenuhi kontras non-teks 3:1.
-- Pemeriksaan axe-core pada V1.0 menghasilkan 0 pelanggaran pada mode terang, mode gelap, dialog konfirmasi, dan tampilan mobile.
+- Pemeriksaan axe-core menghasilkan 0 pelanggaran pada mode terang, mode gelap, dialog konfirmasi, dan tampilan mobile.
 - Animasi dinonaktifkan atau dipersingkat saat pengguna mengaktifkan `prefers-reduced-motion`; konfeti mode presentasi tidak dibuat sama sekali.
 - Tata letak diuji pada lebar 320, 390, 768, 1024, dan 1440 piksel tanpa overflow horizontal. Target sentuh pada perangkat sentuh berukuran minimal 44 x 44 piksel.
 
@@ -447,4 +493,4 @@ Font Inter dilisensikan di bawah SIL Open Font License 1.1. Teks lisensi tersedi
 
 ## Versi
 
-DeTim V1.0 beserta pembaruan fitur Tahap 1–3: penanda ketidakhadiran, opsi lanjutan (pasangan berulang, aturan pasangan, ketua acak, topik acak), animasi, berbagi, ekspor/impor JSON, mode presentasi dengan konfeti, dan mode offline (PWA).
+DeTim V2.0 mencakup fitur Tahap 1–3: penanda ketidakhadiran, opsi lanjutan (pasangan berulang, aturan pasangan, ketua acak, topik acak), animasi, berbagi, ekspor/impor JSON, mode presentasi dengan konfeti, dan mode offline (PWA).

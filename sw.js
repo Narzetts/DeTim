@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "detim-offline-v3";
+const CACHE_NAME = "detim-offline-v4";
 const APP_SHELL = [
     "./index.html",
     "./css/fonts.css",

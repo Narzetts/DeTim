@@ -1,14 +1,15 @@
 # Panduan Penggunaan DeTim
 
-Dokumentasi ini berisi tangkapan layar setiap fitur DeTim beserta cara menggunakannya. Semua gambar diambil dari aplikasi yang berjalan di `http://127.0.0.1:8123`.
+Dokumentasi ini berisi tangkapan layar setiap fitur DeTim V2.0 beserta cara menggunakannya. Semua gambar diambil dari aplikasi yang berjalan di `http://127.0.0.1:8123`.
 
 ## Daftar isi
 
 1. Memulai dan Menambah Anggota
 2. Mengatur Kelompok dan Membuat Hasil
 3. Menyalin, Mengunduh, dan Mencetak
-4. Riwayat dan Pengelolaan Data
-5. Tampilan Mobile
+4. Mode Presentasi
+5. Riwayat, Cadangan, dan Pengelolaan Data
+6. Tampilan Mobile
 
 ## 1. Memulai dan Menambah Anggota
 
@@ -82,6 +83,18 @@ Tindakan yang berdampak besar selalu meminta konfirmasi, termasuk penghapusan se
 
 1. Klik Hapus semua di panel Anggota terdaftar.
 2. Periksa pesan konfirmasi, lalu pilih Hapus semua atau Batal.
+
+### Menandai anggota tidak hadir
+
+![Menandai anggota tidak hadir](27-anggota-tidak-hadir.png)
+
+Anggota yang tidak hadir ditandai lewat ikon orang di baris anggota. Namanya tetap tersimpan, tetapi tidak ikut dibagi ke kelompok.
+
+**Cara menggunakan:**
+
+1. Klik ikon orang pada baris anggota untuk menandai tidak hadir.
+2. Baris anggota menampilkan lencana Tidak hadir; klik ikonnya lagi untuk menandai hadir kembali.
+3. Jumlah hadir dan tidak hadir tampil di ringkasan daftar anggota dan ikut menentukan batas jumlah kelompok.
 
 ## 2. Mengatur Kelompok dan Membuat Hasil
 
@@ -169,6 +182,42 @@ Hasil diperbarui memakai data terbaru, status kembali Sesuai data, dan sesi akti
 2. Jika hasil kedaluwarsa, klik Acak ulang dengan data terbaru pada banner.
 3. Nama kelompok kustom dipertahankan bila jumlah kelompok tidak berubah.
 
+### Opsi lanjutan dan aturan pasangan
+
+![Opsi lanjutan dan aturan pasangan](28-opsi-lanjutan-dan-aturan.png)
+
+Panel Opsi lanjutan menyediakan penghindaran pasangan berulang, ketua kelompok acak, topik tugas acak, serta aturan pasangan yang harus bersama atau tidak boleh sekelompok.
+
+**Cara menggunakan:**
+
+1. Buka Opsi lanjutan lalu centang opsi yang dibutuhkan.
+2. Pilih dua anggota dan jenis aturan (Harus bersama atau Jangan sekelompok), lalu klik Tambah aturan.
+3. Aturan yang aktif tampil sebagai daftar dan dapat dihapus lewat tombol silang.
+
+### Hasil dengan ketua dan topik tugas
+
+![Hasil dengan ketua dan topik tugas](29-hasil-ketua-dan-topik.png)
+
+Ketua kelompok ditandai lencana Ketua pada tiap kartu dan setiap kelompok mendapat topik tugas acak. Tombol Bagikan tersedia di samping Salin semua.
+
+**Cara menggunakan:**
+
+1. Aktifkan Ketua kelompok acak dan Topik tugas acak di Opsi lanjutan.
+2. Buat atau acak ulang kelompok; ketua dan topik muncul di setiap kartu.
+3. Gunakan Bagikan untuk mengirim hasil lewat Web Share API atau menyalinnya bila berbagi tidak tersedia.
+
+### Animasi pengacakan dan tombol Lewati animasi
+
+![Animasi pengacakan dan tombol Lewati animasi](36-animasi-pengacakan.png)
+
+Saat membuat atau mengacak ulang kelompok, DeTim menampilkan animasi singkat beserta progres. Tombol Lewati animasi atau Escape langsung menuju hasil.
+
+**Cara menggunakan:**
+
+1. Klik Buat kelompok atau Acak ulang.
+2. Ikuti animasi pengacakan; nama dan jumlah anggota tiap kelompok diseimbangkan otomatis.
+3. Klik Lewati animasi atau tekan Escape untuk langsung menampilkan hasil dengan fokus di judul Hasil pembagian.
+
 ## 3. Menyalin, Mengunduh, dan Mencetak
 
 ### Menyalin semua hasil
@@ -211,7 +260,7 @@ Hasil dapat diunduh sebagai berkas teks dengan nama tanggal otomatis, misalnya D
 
 ![Pratinjau cetak dan simpan PDF](17-cetak-pratinjau.png)
 
-Tampilan cetak khusus berisi judul, sesi, tanggal, semua kelompok, dan anggota tanpa navigasi atau tombol aplikasi.
+Tampilan cetak khusus berisi judul, sesi, tanggal, semua kelompok, anggota, serta ketua dan topik tugas bila opsi tersebut aktif, tanpa navigasi atau tombol aplikasi.
 
 **Cara menggunakan:**
 
@@ -219,7 +268,45 @@ Tampilan cetak khusus berisi judul, sesi, tanggal, semua kelompok, dan anggota t
 2. Di dialog cetak browser, pilih printer atau Save as PDF.
 3. Atur ukuran kertas dan margin, lalu cetak atau simpan.
 
-## 4. Riwayat dan Pengelolaan Data
+## 4. Mode Presentasi
+
+### Mode presentasi kelompok
+
+![Mode presentasi kelompok](30-presentasi-kelompok.png)
+
+Dialog mode presentasi menampilkan kelompok satu per satu dengan nama kelompok, jumlah anggota, dan topik tugas.
+
+**Cara menggunakan:**
+
+1. Klik Mode presentasi di bagian hasil.
+2. Gunakan tombol Berikutnya atau Sebelumnya, atau tombol panah, PageUp/PageDown, Home/End.
+3. Tekan Escape atau tombol silang untuk menutup presentasi.
+
+### Membuka anggota kelompok satu per satu
+
+![Membuka anggota kelompok satu per satu](31-presentasi-anggota.png)
+
+Setelah kelompok ditampilkan, menekan Berikutnya membuka daftar anggota satu per satu. Ketua kelompok ditandai lencana Ketua.
+
+**Cara menggunakan:**
+
+1. Tekan Berikutnya atau tombol panah kanan untuk membuka anggota berikutnya.
+2. Nama ketua kelompok menampilkan lencana Ketua.
+3. Gunakan Sebelumnya atau tombol panah kiri untuk kembali ke tampilan kelompok.
+
+### Konfeti di akhir presentasi
+
+![Konfeti di akhir presentasi](32-presentasi-konfeti.png)
+
+Setelah seluruh kelompok dan anggotanya dibuka, konfeti ringan ditampilkan sekali dan tombol berubah menjadi Selesai.
+
+**Cara menggunakan:**
+
+1. Lanjutkan presentasi sampai kelompok terakhir dan seluruh anggotanya terbuka.
+2. Konfeti muncul sekali; animasi ini tidak dijalankan saat prefers-reduced-motion aktif.
+3. Tekan Selesai atau Escape untuk menutup dialog.
+
+## 5. Riwayat, Cadangan, dan Pengelolaan Data
 
 ### Riwayat pembagian
 
@@ -305,7 +392,31 @@ Tindakan paling menyeluruh menghapus semua data DeTim dari perangkat dan tidak d
 2. Baca peringatan bahwa tindakan tidak dapat dibatalkan.
 3. Klik Hapus semua data untuk melanjutkan atau Batal untuk membatalkan.
 
-## 5. Tampilan Mobile
+### Ekspor cadangan JSON
+
+![Ekspor cadangan JSON](33-kelola-cadangan-json.png)
+
+Tombol Ekspor JSON mengunduh cadangan berisi anggota, hasil, riwayat, opsi lanjutan, dan aturan dalam satu berkas JSON.
+
+**Cara menggunakan:**
+
+1. Gulir ke Pengelolaan data di footer.
+2. Klik Ekspor JSON; berkas cadangan dengan nama bertanggal akan terunduh.
+3. Simpan berkas cadangan untuk dipulihkan lewat Impor JSON.
+
+### Konfirmasi impor JSON
+
+![Konfirmasi impor JSON](34-impor-konfirmasi.png)
+
+Berkas cadangan divalidasi lebih dahulu, lalu DeTim meminta konfirmasi karena impor mengganti seluruh data saat ini.
+
+**Cara menggunakan:**
+
+1. Klik Impor JSON lalu pilih berkas cadangan DeTim.
+2. DeTim memvalidasi berkas dan menampilkan ringkasan isi cadangan.
+3. Klik Impor dan timpa untuk mengganti data saat ini atau Batal untuk membatalkan.
+
+## 6. Tampilan Mobile
 
 ### Formulir di layar ponsel
 
@@ -323,13 +434,25 @@ Tata letak responsif menumpuk formulir dan daftar anggota secara vertikal dengan
 
 ![Hasil kelompok di layar ponsel](26-mobile-hasil.png)
 
-Kartu kelompok tersusun satu kolom sehingga nama anggota tetap terbaca tanpa gulir horizontal.
+Kartu kelompok tersusun satu kolom sehingga nama anggota tetap terbaca tanpa gulir horizontal. Tombol Mode presentasi dan Bagikan tersedia di bagian hasil.
 
 **Cara menggunakan:**
 
 1. Setelah membuat kelompok, gulir ke bagian Hasil pembagian.
 2. Setiap kartu kelompok tampil selebar layar.
-3. Gunakan tombol salin atau pensil pada tiap kartu seperti di desktop.
+3. Gunakan tombol salin atau pensil pada tiap kartu, serta Mode presentasi dan Bagikan di bagian hasil.
+
+### Mode presentasi di layar ponsel
+
+![Mode presentasi di layar ponsel](35-presentasi-ponsel.png)
+
+Dialog presentasi menyesuaikan lebar layar ponsel: kartu kelompok, topik, dan anggota tetap terbaca dengan tombol navigasi besar.
+
+**Cara menggunakan:**
+
+1. Buka Mode presentasi dari bagian hasil di ponsel.
+2. Navigasi kelompok dan anggota memakai tombol Sebelumnya/Berikutnya yang ramah sentuh.
+3. Tutup presentasi lewat tombol silang.
 
 ---
 
